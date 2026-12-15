@@ -1,0 +1,1331 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Notch Island: your MacBook's notch, turned into a Dynamic Island</title>
+<meta name="description" content="Music, calls, timers, AirPods, downloads and notifications, right where the notch is. A free, native macOS app.">
+<meta name="theme-color" content="#000000">
+<link rel="icon" href="images/icon.png">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Notch Island">
+<meta property="og:description" content="Your MacBook's notch, turned into a Dynamic Island. Free and native.">
+<meta property="og:url" content="https://saeriarsg.github.io/NotchIsland/">
+<meta property="og:image" content="https://saeriarsg.github.io/NotchIsland/images/macbook.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Notch Island">
+<meta name="twitter:description" content="Your MacBook's notch, turned into a Dynamic Island. Free and native.">
+<meta name="twitter:image" content="https://saeriarsg.github.io/NotchIsland/images/macbook.png">
+<style>
+:root {
+  --black: #000;
+  --ink: #f5f5f7;
+  --fog: #9d9da8;
+  --line: rgba(255, 255, 255, .16);
+  --blue: #4e8fda;
+  --violet: #8b3fa0;
+  --ember: #f0935a;
+  --green: #34d058;
+  --stage-h: clamp(330px, 44vh, 440px);
+  --w-rest: min(322px, 100vw - 116px);
+  --w-exp: min(456px, 100vw - 16px);
+  --notch: calc(var(--w-rest) - 132px);
+  --sf: -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif;
+  --round: ui-rounded, "SF Pro Rounded", "Arial Rounded MT Bold", system-ui, sans-serif;
+  --text: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --open: cubic-bezier(.34, 1.38, .5, 1);
+  --settle: cubic-bezier(.3, 0, .15, 1);
+}
+* { box-sizing: border-box; }
+html { background: var(--black); color: var(--ink); scroll-behavior: smooth; }
+body { margin: 0; font: 400 1.0625rem/1.55 var(--text); -webkit-font-smoothing: antialiased; }
+button { font: inherit; color: inherit; cursor: pointer; }
+a { color: inherit; }
+:focus-visible { outline: 2px solid #fff; outline-offset: 3px; border-radius: 6px; }
+
+/* ---------- L'écran : le haut de la page est le haut d'un Mac ---------- */
+.stage {
+  position: fixed; inset: 0 0 auto 0; height: var(--stage-h); z-index: 10;
+  background:
+    radial-gradient(60% 95% at 80% 100%, #f0a35e 0%, transparent 62%),
+    radial-gradient(48% 85% at 64% 28%, var(--violet) 0%, transparent 72%),
+    radial-gradient(70% 110% at 20% 30%, var(--blue) 0%, transparent 72%),
+    #3a2f8f;
+}
+.stage::before { /* cercles fins du fond d'écran : ils rendent le verre lisible */
+  content: ""; position: absolute; inset: 0;
+  background: repeating-radial-gradient(circle at 50% 0, transparent 0 53px, rgba(255, 255, 255, .34) 53px 54px);
+  -webkit-mask-image: radial-gradient(circle at 50% 0, #000 0 300px, transparent 380px);
+          mask-image: radial-gradient(circle at 50% 0, #000 0 300px, transparent 380px);
+}
+.stage::after { /* l'écran se fond dans le noir de la page */
+  content: ""; position: absolute; inset: 52% 0 0 0;
+  background: linear-gradient(transparent, rgba(0, 0, 0, .5) 60%, #000);
+  pointer-events: none;
+}
+.stage-fade {
+  position: fixed; left: 0; right: 0; top: var(--stage-h); height: 44px; z-index: 9;
+  background: linear-gradient(#000, transparent); pointer-events: none;
+}
+.menubar {
+  position: absolute; inset: 0 0 auto 0; height: 36px; z-index: 1;
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 0 18px; font-size: .84rem; font-weight: 500;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, .35);
+}
+.menubar nav, .menubar .right { display: flex; align-items: center; gap: 20px; }
+.menubar a { text-decoration: none; }
+.menubar a:hover { text-decoration: underline; text-underline-offset: 3px; }
+.menubar .brand { font-weight: 700; }
+.applemark { width: 15px; height: 15px; margin-top: -2px; filter: drop-shadow(0 1px 2px rgba(0, 0, 0, .35)); }
+.macbar .applemark { width: 16px; height: 16px; }
+.menubar button { background: none; border: 0; padding: 4px 6px; font-weight: 600; text-shadow: inherit; }
+.clock { font-variant-numeric: tabular-nums; }
+
+/* Pointeur de démonstration et fenêtre AirDrop de macOS */
+.cursor {
+  position: absolute; left: 0; top: 0; z-index: 5; pointer-events: none; opacity: 0;
+  transition: transform var(--d, .9s) cubic-bezier(.45, 0, .2, 1), opacity .3s;
+  filter: drop-shadow(0 2px 3px rgba(0, 0, 0, .45));
+}
+.cursor.on { opacity: 1; }
+.cursor svg { display: block; width: 22px; height: 22px; transition: transform .12s; transform-origin: 3px 2px; }
+.cursor.click svg { transform: scale(.8); }
+.cursor .fileic { position: absolute; left: 13px; top: 15px; opacity: 0; transition: opacity .2s; }
+.cursor.drag .fileic { opacity: .92; }
+.airdrop {
+  position: absolute; left: 50%; bottom: 12px; z-index: 4; pointer-events: none;
+  display: flex; align-items: center; gap: 10px; padding: 8px 16px 8px 10px; border-radius: 14px;
+  background: rgba(40, 40, 46, .82); -webkit-backdrop-filter: blur(20px); backdrop-filter: blur(20px);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, .45), inset 0 0 0 .5px rgba(255, 255, 255, .22);
+  font: 400 12px/1.3 var(--sf); white-space: nowrap;
+  opacity: 0; transform: translate(-50%, 12px) scale(.96); transition: opacity .3s, transform .4s var(--open);
+}
+.airdrop.on { opacity: 1; transform: translate(-50%, 0); }
+.airdrop svg { width: 30px; height: 30px; color: #0a84ff; transition: color .3s; }
+.airdrop.sent svg { color: #30d158; }
+.airdrop b { display: block; font-weight: 600; }
+.airdrop span { color: rgba(255, 255, 255, .6); }
+.airdrop .arcs { animation: ping 1.1s ease-in-out infinite; transform-origin: 50% 60%; }
+.airdrop.sent .arcs { animation: none; }
+@keyframes ping { 50% { opacity: .35; } }
+
+/* ---------- L'île ---------- */
+.island {
+  --a: #f7b267; --b: #e85d75; --c: #7b3fa0; --acc: #f59e6c;
+  --dim: 1; --glass: 0; --blur: 0px; --flare: 1; --edge: 0; --tint-o: 0;
+  --tint-grad: linear-gradient(135deg, #8b5cf6, #3b82f6, #22d3ee);
+  position: absolute; top: 0; left: 50%; z-index: 2;
+  width: var(--w-rest); height: 36px; margin-left: calc(var(--w-rest) / -2);
+  border-radius: 0 0 12px 12px; cursor: pointer; outline-offset: 4px;
+  transition: width .55s var(--open), margin-left .55s var(--open), height .55s var(--open),
+              border-radius .45s var(--settle), box-shadow .4s;
+  -webkit-tap-highlight-color: transparent;
+}
+.island.closing { /* repli sans dépassement : l'île ne passe jamais sous l'encoche */
+  transition-timing-function: var(--settle); transition-duration: .42s;
+}
+.island[data-state="expanded"] {
+  width: var(--w-exp); margin-left: calc(var(--w-exp) / -2); height: var(--exp-h, 180px);
+  border-radius: 0 0 34px 34px; box-shadow: 0 22px 44px -16px rgba(0, 0, 0, .55);
+}
+.island::before, .island::after { /* congés du haut de l'encoche */
+  content: ""; position: absolute; top: 0; width: 8px; height: 8px; opacity: var(--flare); transition: opacity .5s;
+}
+.island::before { left: -8px; background: radial-gradient(circle at 0 100%, transparent 7.5px, #000 8px); }
+.island::after { right: -8px; background: radial-gradient(circle at 100% 100%, transparent 7.5px, #000 8px); }
+
+.skin, .clip { position: absolute; inset: 0; border-radius: inherit; overflow: hidden; }
+.skin i { position: absolute; inset: 0; border-radius: inherit; transition: opacity .5s; }
+.l-glass {
+  opacity: var(--glass); background: rgba(255, 255, 255, .05);
+  -webkit-backdrop-filter: blur(var(--blur)) saturate(1.7); backdrop-filter: blur(var(--blur)) saturate(1.7);
+}
+.l-dim { background: #000; opacity: var(--dim); }
+/* Comme AwayFromNotchMask dans l'app : un rectangle noir (encoche + 12 pt de chaque côté, + 4 pt dessous),
+   puis un fondu de 56 pt sur les côtés et de 80 pt vers le bas. Mesuré en points depuis l'encoche. */
+.skin { --x0: calc(var(--notch) / 2 + 12px); --x1: calc(var(--notch) / 2 + 68px); }
+.l-veil {
+  background: #000;
+  -webkit-mask-image: linear-gradient(90deg, transparent calc(50% - var(--x1)), #000 calc(50% - var(--x0)), #000 calc(50% + var(--x0)), transparent calc(50% + var(--x1))), linear-gradient(#000 40px, transparent 120px);
+          mask-image: linear-gradient(90deg, transparent calc(50% - var(--x1)), #000 calc(50% - var(--x0)), #000 calc(50% + var(--x0)), transparent calc(50% + var(--x1))), linear-gradient(#000 40px, transparent 120px);
+  -webkit-mask-composite: source-in; mask-composite: intersect;
+}
+.l-tint {
+  background: var(--tint-grad); opacity: var(--tint-o);
+  -webkit-mask-image: linear-gradient(90deg, #000 calc(50% - var(--x1)), transparent calc(50% - var(--x0)), transparent calc(50% + var(--x0)), #000 calc(50% + var(--x1))), linear-gradient(transparent 40px, #000 120px);
+          mask-image: linear-gradient(90deg, #000 calc(50% - var(--x1)), transparent calc(50% - var(--x0)), transparent calc(50% + var(--x0)), #000 calc(50% + var(--x1))), linear-gradient(transparent 40px, #000 120px);
+  -webkit-mask-composite: source-over; mask-composite: add;
+}
+.l-edge {
+  opacity: var(--edge);
+  box-shadow: inset 0 -1.5px 1px rgba(255, 255, 255, .6), inset 1.5px 0 1px rgba(255, 255, 255, .28),
+              inset -1.5px 0 1px rgba(255, 255, 255, .28), inset 0 -16px 20px -12px rgba(255, 255, 255, .3);
+  -webkit-mask-image: linear-gradient(transparent 4px, #000 40px);
+          mask-image: linear-gradient(transparent 4px, #000 40px);
+}
+.island[data-material="frost"] { --dim: .4; --glass: 1; --blur: 26px; --flare: 0; --edge: .35; }
+.island[data-material="liquid"] { --dim: .2; --glass: 1; --blur: 2.5px; --flare: 0; --edge: 1; }
+
+.c {
+  position: absolute; top: 0; left: 50%; opacity: 0; pointer-events: none;
+  filter: blur(6px); transition: opacity .18s, filter .25s;
+}
+.island[data-state="idle"] .c-idle,
+.island[data-state="compact"] .c-compact,
+.island[data-state="expanded"] .c-expanded { opacity: 1; filter: none; transition-delay: .12s; }
+.island[data-state="expanded"] .c-expanded { pointer-events: auto; }
+.c-idle, .c-compact { /* comme dans l'app : une case de chaque côté de l'encoche, rien au milieu */
+  width: var(--w-rest); margin-left: calc(var(--w-rest) / -2); height: 36px; padding: 0 8px;
+  display: flex; align-items: center; justify-content: space-between;
+  font: 600 12px var(--sf); white-space: nowrap; color: #fff;
+}
+.slot { width: 58px; height: 36px; flex: none; display: grid; place-items: center; }
+.c-expanded {
+  width: var(--w-exp); margin-left: calc(var(--w-exp) / -2); padding: 0 28px 14px;
+  display: grid; gap: 10px; font: 400 13px var(--sf); color: #fff;
+}
+.c.swap { animation: swap .32s; }
+@keyframes swap { from { opacity: 0; filter: blur(5px); } }
+
+.ic { width: 15px; height: 15px; flex: none; display: block; }
+.rd { font-family: var(--round); font-weight: 600; font-variant-numeric: tabular-nums; }
+.green { color: #30d158; } .orange { color: #ff9f0a; } .red { color: #ff453a; } .blue { color: #0a84ff; }
+.pdots { position: absolute; right: 13px; top: 50%; transform: translateY(-50%); display: grid; gap: 3px; }
+.pdots i, .dots i { width: 6px; height: 6px; border-radius: 50%; background: #30d158; }
+.pdots i + i, .dots i + i { background: #ff9f0a; transition: background .3s; }
+.pdots i.off, .dots i.off { background: #ff453a; }
+.dots { display: flex; gap: 4px; } .dots i { width: 7px; height: 7px; }
+
+.art {
+  position: relative; flex: none; width: 62px; height: 62px; border-radius: 14px; overflow: hidden;
+  background: linear-gradient(165deg, var(--c), var(--b) 55%, var(--a));
+}
+.art::before { content: ""; position: absolute; left: 50%; top: 50%; width: 38%; aspect-ratio: 1; border-radius: 50%; background: #fde9c4; transform: translate(-50%, -42%); }
+.art::after { content: ""; position: absolute; inset: 62% 0 0 0; background: repeating-linear-gradient(var(--b) 0 12%, var(--a) 12% 26%); opacity: .95; }
+.art.sm { width: 26px; height: 26px; border-radius: 6px; }
+.art.round { border-radius: 50%; }
+.wave { display: flex; align-items: center; gap: calc(var(--h) * .16); height: var(--h); flex: none; }
+.wave i { width: max(2px, calc(var(--h) * .18)); height: 22%; min-height: 3px; border-radius: 99px; background: var(--acc); }
+.level { width: 40px; height: 5px; border-radius: 3px; background: rgba(255, 255, 255, .22); overflow: hidden; }
+.level i { display: block; height: 100%; border-radius: inherit; background: #fff; transition: width .12s ease-out; }
+.ring { transform: rotate(-90deg); display: block; flex: none; }
+.ring circle { fill: none; stroke: currentColor; }
+.ring circle:first-child { opacity: .25; }
+.ring circle + circle { stroke-linecap: round; transition: stroke-dashoffset .25s linear; }
+.spin { position: relative; width: var(--s); height: var(--s); flex: none; display: grid; place-items: center; color: #0a84ff; }
+.spin .ring { position: absolute; inset: 0; width: 100%; height: 100%; animation: turn 1.2s linear infinite; }
+.spin .ic { width: 46%; height: 46%; }
+@keyframes turn { to { transform: rotate(270deg); } }
+.callic { width: var(--s); height: var(--s); flex: none; border-radius: 50%; background: #30d158; display: grid; place-items: center; color: #fff; }
+.callic .ic { width: 52%; height: 52%; }
+
+.bubble {
+  position: absolute; left: calc(100% + 7px); top: 1px; width: 34px; height: 34px; border-radius: 50%;
+  background: #000; display: grid; place-items: center; color: #ff9f0a;
+  opacity: 0; transform: translateX(-26px) scale(.2); transition: opacity .25s, transform .45s var(--settle);
+}
+.island[data-state="compact"][data-bubble] .bubble { opacity: 1; transform: none; }
+
+/* Panneau étendu : ligne du haut puis cartes empilées, aux dimensions de l'app */
+.top { height: 36px; display: flex; align-items: center; justify-content: space-between; font: 500 11px var(--sf); color: rgba(255, 255, 255, .7); white-space: nowrap; }
+.badge { display: flex; align-items: center; gap: 4px; font-weight: 600; color: rgba(255, 255, 255, .8); font-variant-numeric: tabular-nums; }
+.card { height: 44px; display: flex; align-items: center; gap: 12px; }
+.tx { flex: 1; min-width: 0; display: grid; gap: 1px; }
+.tx b, .tx span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tx b { font-weight: 600; font-size: 13px; }
+.tx span { font-size: 11px; color: rgba(255, 255, 255, .55); font-variant-numeric: tabular-nums; }
+.media { height: 132px; display: grid; gap: 8px; align-content: start; }
+.media .head { display: flex; align-items: center; gap: 12px; }
+.media .tx { gap: 2px; } .media .tx b { font-size: 15px; } .media .tx span { font-size: 13px; }
+.prog { height: 16px; display: flex; align-items: center; gap: 8px; font: 500 11px var(--sf); color: rgba(255, 255, 255, .5); font-variant-numeric: tabular-nums; }
+.track { flex: 1; height: 6px; border-radius: 3px; background: rgba(255, 255, 255, .2); }
+.track i { display: block; height: 100%; border-radius: inherit; background: #fff; transition: width .25s linear; }
+.ctl { height: 34px; display: flex; justify-content: center; gap: 44px; }
+.c-expanded button { border: 0; font: inherit; transition: transform .2s var(--open), opacity .2s; }
+.c-expanded button:active { transform: scale(.85); opacity: .7; }
+.ctl button { width: 40px; height: 34px; background: none; color: #fff; display: grid; place-items: center; padding: 0; }
+.ctl .ic { width: 24px; height: 24px; } .ctl button:nth-child(2) .ic { width: 30px; height: 30px; }
+.airic { width: 34px; display: grid; place-items: center; } .airic .ic { width: 26px; height: 26px; }
+.gauges { display: flex; gap: 12px; }
+.gauge { display: grid; justify-items: center; gap: 2px; font: 500 8px var(--sf); color: rgba(255, 255, 255, .55); }
+.gauge div { position: relative; width: 26px; height: 26px; color: #30d158; }
+.gauge b { position: absolute; inset: 0; display: grid; place-items: center; color: #fff; font: 700 9px var(--round); }
+.timetx { display: grid; flex: 1; } .timetx span { font-size: 11px; color: rgba(255, 255, 255, .55); }
+.timetx b { font: 600 22px/1.1 var(--round); color: #ff9f0a; font-variant-numeric: tabular-nums; }
+.cb { width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; padding: 0; color: var(--t); background: color-mix(in srgb, var(--t) 22%, transparent); }
+.cb.s { width: 30px; height: 30px; --t: #fff; background: rgba(255, 255, 255, .12); }
+.chips { display: flex; align-items: center; gap: 6px; height: 28px; color: #ff9f0a; }
+.chips.sys { height: 26px; }
+.chip { height: 24px; padding: 0 9px; border-radius: 99px; display: flex; align-items: center; gap: 4px; white-space: nowrap; font: 600 11px var(--sf) !important; color: var(--t, #ff9f0a); background: color-mix(in srgb, var(--t, #ff9f0a) 18%, transparent); }
+.chips.sys .chip { height: 22px; }
+.chip .ic, .chips > .ic { width: 12px; height: 12px; }
+.grow { flex: 1; }
+.apptile { width: var(--s); height: var(--s); flex: none; border-radius: 23%; display: grid; place-items: center; }
+.apptile svg { width: 64%; height: 64%; }
+.ntitle { max-width: 54px; overflow: hidden; text-overflow: ellipsis; font: 600 10px var(--sf); }
+.notif { height: 52px; display: flex; align-items: flex-start; gap: 10px; }
+.ntx { flex: 1; min-width: 0; display: grid; gap: 1px; }
+.ntx div { display: flex; justify-content: space-between; gap: 6px; align-items: baseline; }
+.ntx b { font-weight: 600; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ntx span { font-size: 10px; color: rgba(255, 255, 255, .45); white-space: nowrap; }
+.ntx p { margin: 0; max-width: none; font-size: 11px; line-height: 1.3; color: rgba(255, 255, 255, .7); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.nx { background: none; padding: 0; color: rgba(255, 255, 255, .4); display: grid; }
+.nx .ic { width: 14px; height: 14px; }
+.mbar { width: 4px; height: 34px; border-radius: 2px; background: #ff453a; flex: none; }
+.join { height: 28px; padding: 0 12px; border-radius: 99px; background: #30d158; color: #fff; font: 600 12px var(--sf) !important; }
+.calltime { font: 600 16px var(--round); color: #30d158; font-variant-numeric: tabular-nums; }
+.shelf { height: 58px; display: flex; align-items: center; gap: 10px; padding: 0 8px; border-radius: 12px; border: 1.5px dashed rgba(255, 255, 255, .2); }
+.shelf { transition: border-color .2s, background .2s; }
+.shelf.target { border-color: #ff9f0a; background: rgba(255, 159, 10, .14); }
+.shelf .hint { flex: 1; display: flex; justify-content: center; align-items: center; gap: 8px; font: 500 12px var(--sf); color: rgba(255, 255, 255, .75); }
+.item.new { animation: pop .4s var(--open); }
+@keyframes pop { from { opacity: 0; transform: scale(.4); } }
+.items { flex: 1; display: flex; gap: 6px; }
+.item { width: 52px; display: grid; justify-items: center; gap: 2px; font-size: 9px; color: rgba(255, 255, 255, .8); }
+.item span { max-width: 52px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fileic { width: 24px; height: 30px; border-radius: 4px; background: linear-gradient(#fff, #dcdce2); display: grid; align-items: end; padding-bottom: 5px; font: 800 6.5px var(--sf); color: #fff; text-align: center; }
+.fileic em { font-style: normal; background: var(--k); padding: 1.5px 0; }
+.sbs { display: grid; gap: 6px; }
+.sb { width: 22px; height: 20px; border-radius: 50%; background: rgba(255, 255, 255, .14); color: #fff; display: grid; place-items: center; padding: 0; }
+.sb .ic { width: 11px; height: 11px; }
+@media (max-width: 480px) { .top .date { visibility: hidden; } .c-expanded { padding: 0 20px 14px; } .ctl { gap: 30px; } }
+
+/* ---------- Contenu ---------- */
+main { padding-top: var(--stage-h); }
+
+/* ---------- Le MacBook : il monte, tourne et s'ouvre au défilement ---------- */
+.stage, .stage-fade { transition: transform .55s var(--settle); }
+body.mac-on .stage, body.mac-on .stage-fade { transform: translateY(calc(-1 * var(--stage-h) - 60px)); }
+.macsec { position: relative; height: 660vh; }
+.macsticky {
+  position: sticky; top: 0; height: 100vh; height: 100svh; overflow: hidden;
+  perspective: 2400px; perspective-origin: 50% 42%;
+  background: radial-gradient(60% 50% at 50% 55%, rgba(78, 143, 218, .16), transparent 70%);
+}
+.mac {
+  --sh: 50%; --gl: 1;
+  position: absolute; left: 50%; top: 0; width: 1308px; height: 836px; margin-left: -654px;
+  transform-origin: 50% 100%; transform-style: preserve-3d; will-change: transform;
+}
+.lid { position: absolute; inset: 0; transform-origin: 50% 100%; transform-style: preserve-3d; }
+.lid-front, .lid-back { position: absolute; inset: 0; border-radius: 26px; -webkit-backface-visibility: hidden; backface-visibility: hidden; }
+.lid-back { /* capot : aluminium brossé, arête claire, et un reflet qui glisse quand le Mac tourne */
+  transform: rotateY(180deg);
+  background:
+    linear-gradient(112deg, transparent calc(var(--sh) - 26%), rgba(255, 255, 255, .62) var(--sh), transparent calc(var(--sh) + 26%)),
+    repeating-linear-gradient(90deg, rgba(255, 255, 255, .05) 0 1px, rgba(0, 0, 0, .025) 1px 2px, transparent 2px 4px),
+    linear-gradient(168deg, #d9dbdf, #b3b6bb 45%, #8f9298);
+  box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, .7), inset 0 0 0 5px rgba(0, 0, 0, .07), inset 0 -30px 50px -30px rgba(0, 0, 0, .35);
+}
+.lid-front { /* vitre noire bord à bord, cerclée par la tranche d'aluminium du capot */
+  background: linear-gradient(#0b0b0c, #050506);
+  box-shadow: 0 0 0 3px #c3c6cb, 0 0 0 4.5px #7d8086, inset 0 0 0 1.5px #303034;
+}
+.applelogo { /* logo poli miroir au centre du capot : à l'endroit pour ceux d'en face quand l'écran est ouvert */
+  position: absolute; left: 50%; top: 50%; width: 176px; height: 176px; margin: -92px 0 0 -88px;
+  background: linear-gradient(112deg, #6f7278 calc(var(--sh) - 38%), #ffffff var(--sh), #74777d calc(var(--sh) + 38%));
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12.152 6.896c-.948 0-2.415-1.078-3.96-1.04-2.04.027-3.91 1.183-4.961 3.014-2.117 3.675-.546 9.103 1.519 12.09 1.013 1.454 2.208 3.09 3.792 3.039 1.52-.065 2.09-.987 3.935-.987 1.831 0 2.35.987 3.96.948 1.637-.026 2.676-1.48 3.676-2.948 1.156-1.688 1.636-3.325 1.662-3.415-.039-.013-3.182-1.221-3.22-4.857-.026-3.04 2.48-4.494 2.597-4.559-1.429-2.09-3.623-2.324-4.39-2.376-2-.156-3.675 1.09-4.61 1.09zM15.53 3.83c.843-1.012 1.4-2.427 1.245-3.83-1.207.052-2.662.805-3.532 1.818-.78.896-1.454 2.338-1.273 3.714 1.338.104 2.715-.688 3.559-1.701'/%3E%3C/svg%3E") center / contain no-repeat; mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12.152 6.896c-.948 0-2.415-1.078-3.96-1.04-2.04.027-3.91 1.183-4.961 3.014-2.117 3.675-.546 9.103 1.519 12.09 1.013 1.454 2.208 3.09 3.792 3.039 1.52-.065 2.09-.987 3.935-.987 1.831 0 2.35.987 3.96.948 1.637-.026 2.676-1.48 3.676-2.948 1.156-1.688 1.636-3.325 1.662-3.415-.039-.013-3.182-1.221-3.22-4.857-.026-3.04 2.48-4.494 2.597-4.559-1.429-2.09-3.623-2.324-4.39-2.376-2-.156-3.675 1.09-4.61 1.09zM15.53 3.83c.843-1.012 1.4-2.427 1.245-3.83-1.207.052-2.662.805-3.532 1.818-.78.896-1.454 2.338-1.273 3.714 1.338.104 2.715-.688 3.559-1.701'/%3E%3C/svg%3E") center / contain no-repeat;
+  filter: drop-shadow(0 1px 0 rgba(255, 255, 255, .5));
+}
+.glare { /* reflet de lumière sur la vitre : il traverse l'écran pendant la rotation, puis s'efface pour la lecture */
+  position: absolute; inset: 0; border-radius: 26px; pointer-events: none; z-index: 10; opacity: var(--gl);
+  background:
+    linear-gradient(108deg, transparent calc(var(--sh) - 30%), rgba(255, 255, 255, .13) calc(var(--sh) - 8%), rgba(255, 255, 255, .03) var(--sh), transparent calc(var(--sh) + 4%)),
+    linear-gradient(108deg, transparent calc(var(--sh) + 14%), rgba(255, 255, 255, .06) calc(var(--sh) + 20%), transparent calc(var(--sh) + 30%)),
+    linear-gradient(rgba(255, 255, 255, .05), transparent 30%);
+}
+.macscreen {
+  --w-rest: 322px; --w-exp: 456px; --notch: 190px;
+  position: absolute; left: 14px; top: 14px; width: 1280px; height: 800px; border-radius: 12px; overflow: hidden;
+  pointer-events: none;
+  background:
+    radial-gradient(60% 75% at 82% 92%, #f0a35e 0%, transparent 62%),
+    radial-gradient(50% 70% at 64% 30%, var(--violet) 0%, transparent 72%),
+    radial-gradient(70% 90% at 20% 34%, var(--blue) 0%, transparent 72%),
+    #3a2f8f;
+}
+.macscreen::before {
+  content: ""; position: absolute; inset: 0;
+  background: repeating-radial-gradient(circle at 50% 0, transparent 0 63px, rgba(255, 255, 255, .3) 63px 64px);
+  -webkit-mask-image: radial-gradient(circle at 50% 0, #000 0 460px, transparent 560px);
+          mask-image: radial-gradient(circle at 50% 0, #000 0 460px, transparent 560px);
+}
+.macscreen .off { position: absolute; inset: 0; background: #000; z-index: 9; }
+.macbar { position: absolute; inset: 0 0 auto 0; height: 36px; display: flex; justify-content: space-between; align-items: center; padding: 0 22px; font: 500 14px var(--sf); text-shadow: 0 1px 3px rgba(0, 0, 0, .35); }
+.macbar span { display: flex; align-items: center; gap: 22px; } .macbar b { font-weight: 700; }
+.macscreen .top .date { visibility: visible; }
+.macscreen .c-expanded { padding: 0 28px 14px; }
+.macscreen .ctl { gap: 44px; }
+.base { /* coque : même aluminium, plus clair vers l'avant, avec son reflet */
+  position: absolute; left: 0; top: 836px; width: 1308px; height: 880px; transform-origin: 50% 0; transform: rotateX(90deg);
+  border-radius: 18px 18px 46px 46px; overflow: hidden;
+  background:
+    linear-gradient(100deg, transparent calc(var(--sh) - 30%), rgba(255, 255, 255, .5) var(--sh), transparent calc(var(--sh) + 30%)),
+    repeating-linear-gradient(90deg, rgba(255, 255, 255, .05) 0 1px, rgba(0, 0, 0, .025) 1px 2px, transparent 2px 4px),
+    linear-gradient(#a4a7ad, #c9ccd0 16%, #d6d8dc 60%, #c2c5ca);
+  box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, .65), inset 0 0 0 4px rgba(0, 0, 0, .06), inset 0 40px 50px -34px rgba(0, 0, 0, .4);
+}
+.hinge { position: absolute; left: 96px; right: 96px; top: 0; height: 18px; border-radius: 0 0 9px 9px; background: linear-gradient(#050506, #26262a); box-shadow: 0 1px 0 rgba(255, 255, 255, .35); }
+.grille { /* grilles des haut-parleurs, de chaque côté du clavier */
+  position: absolute; top: 52px; width: 62px; height: 392px; left: 26px; opacity: .8;
+  background: radial-gradient(circle, rgba(0, 0, 0, .55) 1.1px, transparent 1.6px) 0 0 / 6.5px 6.5px;
+}
+.grille + .grille { left: auto; right: 26px; }
+.keys { /* cuvette noire du clavier, six rangées de vraies touches */
+  position: absolute; left: 104px; right: 104px; top: 46px; height: 404px; border-radius: 16px; padding: 9px;
+  display: grid; grid-template-rows: .55fr repeat(5, 1fr); gap: 7px;
+  background: #060607; box-shadow: inset 0 2px 5px #000, 0 1px 0 rgba(255, 255, 255, .5), 0 0 0 1px rgba(0, 0, 0, .35);
+}
+.keys div { display: flex; gap: 7px; }
+.keys i {
+  flex: var(--w, 1) 1 0; border-radius: 7px;
+  background: linear-gradient(#27272b, #19191c 55%, #141416);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .13), inset 0 -1.5px 0 rgba(0, 0, 0, .6), 0 1px 1px #000;
+}
+.keys i.id { border-radius: 9px; background: radial-gradient(circle, #1b1b1e 55%, #2e2e33 58%, #151517 70%); }
+.keys .arrows { flex: 3 1 0; display: grid; grid-template-columns: repeat(3, 1fr); grid-template-rows: 1fr 1fr; gap: 3px 7px; }
+.keys .arrows i:first-child { grid-column: 2; }
+.pad { /* pavé de verre : à peine plus clair que la coque, cerné d'un filet */
+  position: absolute; left: 50%; top: 482px; width: 540px; height: 338px; margin-left: -270px; border-radius: 18px;
+  background: linear-gradient(170deg, rgba(255, 255, 255, .2), rgba(255, 255, 255, .04) 60%, rgba(0, 0, 0, .04));
+  box-shadow: inset 0 0 0 1.5px rgba(0, 0, 0, .2), inset 0 2px 1px rgba(255, 255, 255, .35), 0 1px 0 rgba(255, 255, 255, .5);
+}
+.lip { /* tranche avant, avec l'encoche qui sert à soulever l'écran */
+  position: absolute; left: 0; top: 836px; width: 1308px; height: 18px; transform: translateZ(880px); border-radius: 0 0 16px 16px;
+  background:
+    linear-gradient(90deg, transparent 42.5%, rgba(0, 0, 0, .5) 43.5% 56.5%, transparent 57.5%) 0 0 / 100% 7px no-repeat,
+    linear-gradient(90deg, rgba(0, 0, 0, .25), transparent 8% 92%, rgba(0, 0, 0, .25)),
+    linear-gradient(#e2e4e7, #a3a6ab 30%, #6b6e73);
+}
+.macshadow { position: absolute; left: 30px; top: 836px; width: 1248px; height: 880px; transform-origin: 50% 0; transform: translateY(26px) rotateX(90deg); background: rgba(0, 0, 0, .7); filter: blur(34px); border-radius: 60px; }
+
+/* Fenêtres posées sur le bureau pendant les scènes */
+.prop {
+  position: absolute; border-radius: 12px; overflow: hidden; background: #1f1f23; color: #fff;
+  box-shadow: 0 30px 70px rgba(0, 0, 0, .5), inset 0 0 0 1px rgba(255, 255, 255, .14);
+  opacity: 0; transform: translateY(26px) scale(.97); transition: opacity .45s, transform .6s var(--open);
+  font: 500 13px var(--sf);
+}
+.prop .bar { height: 34px; display: flex; align-items: center; gap: 8px; padding: 0 13px; background: rgba(255, 255, 255, .06); }
+.prop .bar i { width: 12px; height: 12px; border-radius: 50%; background: #ff5f57; }
+.prop .bar i:nth-child(2) { background: #febc2e; } .prop .bar i:nth-child(3) { background: #28c840; }
+.prop .bar span { margin-left: 10px; color: rgba(255, 255, 255, .6); }
+.macscreen[data-step="call"] .p-call, .macscreen[data-step="shelf"] .p-finder,
+.macscreen[data-step="notif"] .p-doc, .macscreen[data-step="music"] .p-doc { opacity: 1; transform: none; }
+.p-call { left: 350px; top: 400px; width: 580px; height: 360px; }
+.p-call .tiles { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; padding: 10px; height: 326px; }
+.p-call .tiles div { border-radius: 10px; display: grid; place-items: center; background: linear-gradient(140deg, #3b4a6b, #23283a); }
+.p-call .tiles div + div { background: linear-gradient(140deg, #6b3b5f, #2f2338); }
+.p-call .tiles b { width: 96px; height: 96px; border-radius: 50%; display: grid; place-items: center; font: 600 38px var(--round); background: rgba(255, 255, 255, .16); }
+.p-finder { left: 150px; top: 420px; width: 600px; height: 320px; }
+.p-finder .files { display: flex; gap: 34px; padding: 34px 40px; }
+.p-finder .f { display: grid; justify-items: center; gap: 8px; font-size: 12px; color: rgba(255, 255, 255, .85); }
+.p-finder .fileic, .drag .fileic { width: 52px; height: 64px; border-radius: 7px; font-size: 12px; padding-bottom: 10px; }
+.p-finder .f.sel span:last-child { background: #0a84ff; border-radius: 4px; padding: 1px 6px; }
+.p-doc { left: 250px; top: 440px; width: 780px; height: 330px; }
+.p-doc .lines { padding: 30px 40px; display: grid; gap: 15px; }
+.p-doc .lines i { height: 11px; border-radius: 6px; background: rgba(255, 255, 255, .13); }
+.p-doc .lines i:nth-child(1) { width: 46%; height: 20px; background: rgba(255, 255, 255, .28); margin-bottom: 8px; }
+.p-doc .lines i:nth-child(3n) { width: 82%; } .p-doc .lines i:nth-child(4n) { width: 64%; }
+.drag { position: absolute; left: 0; top: 0; z-index: 8; opacity: 0; filter: drop-shadow(0 3px 5px rgba(0, 0, 0, .5)); }
+.drag svg { display: block; width: 30px; height: 30px; }
+.drag .fileic { position: absolute; left: 16px; top: 18px; opacity: .92; display: grid; align-items: end; }
+.macscreen[data-step="shelf"] .drag { animation: dragfile 3.2s both; }
+@keyframes dragfile {
+  0% { opacity: 0; transform: translate(215px, 510px); }
+  10% { opacity: 1; transform: translate(215px, 510px); }
+  52% { opacity: 1; transform: translate(470px, 196px); }
+  60% { opacity: 1; transform: translate(470px, 196px); }
+  63%, 100% { opacity: 0; transform: translate(470px, 196px); }
+}
+.maccap { position: absolute; inset: auto 0 0 0; padding: 6rem 1.5rem 2.2rem; background: linear-gradient(transparent, rgba(0, 0, 0, .85) 45%, #000 75%); }
+.maccap > div { max-width: 44rem; margin: 0 auto; transition: opacity .25s, transform .35s var(--settle); }
+.maccap > div.out { opacity: 0; transform: translateY(8px); }
+.maccap h2 { font-size: clamp(1.5rem, 3.4vw, 2.2rem); }
+.maccap p { margin-top: .6rem; }
+
+/* Captures des réglages : elles pivotent pour se mettre à plat en entrant */
+.shots { display: grid; grid-template-columns: 1fr 1fr; gap: 1.2rem; margin-top: 2rem; perspective: 1400px; }
+.shots img { display: block; width: 100%; height: auto; border-radius: 14px; box-shadow: 0 24px 60px rgba(0, 0, 0, .6); will-change: transform; }
+
+.scene {
+  min-height: calc(100vh - var(--stage-h)); min-height: calc(100svh - var(--stage-h));
+  max-width: 44rem; margin: 0 auto; padding: 3.5rem 1.5rem;
+  display: flex; flex-direction: column; justify-content: center;
+}
+h1, h2 { font-family: var(--round); font-weight: 700; letter-spacing: -.02em; margin: 0; text-wrap: balance; }
+h1 { font-size: clamp(2.3rem, 6.2vw, 3.9rem); line-height: 1.04; }
+h2 { font-size: clamp(1.75rem, 4.2vw, 2.6rem); line-height: 1.1; }
+p { margin: 1.1rem 0 0; max-width: 36rem; }
+.soft { color: var(--fog); }
+.small { font-size: .9rem; }
+.cta-row { display: flex; flex-wrap: wrap; align-items: center; gap: .9rem 1.4rem; margin-top: 1.9rem; }
+.cta {
+  display: inline-block; padding: .85rem 1.5rem; border-radius: 999px; background: #fff; color: #000;
+  font: 700 1rem var(--round); text-decoration: none; transition: transform .15s;
+}
+.cta:hover { transform: scale(1.03); }
+.cta:active { transform: scale(.97); }
+.cta.ghost { background: none; color: #fff; box-shadow: inset 0 0 0 1.5px var(--line); }
+.picker { display: flex; flex-wrap: wrap; gap: .55rem; margin-top: 1.7rem; }
+.picker button {
+  border: 0; border-radius: 999px; padding: .5rem 1.05rem; background: none;
+  box-shadow: inset 0 0 0 1.5px var(--line); font: 600 .95rem var(--round);
+  transition: background .2s, color .2s, box-shadow .2s;
+}
+.picker button:hover { box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, .5); }
+.picker button[aria-pressed="true"] { background: #fff; color: #000; box-shadow: none; }
+.caption { min-height: 4.7em; }
+.swatches { display: flex; flex-wrap: wrap; gap: .7rem; margin-top: 1.2rem; }
+.swatches button {
+  width: 34px; height: 34px; border-radius: 50%; border: 0; padding: 0; background: var(--g);
+  box-shadow: 0 0 0 2px #000, 0 0 0 3.5px transparent; transition: box-shadow .2s, transform .15s;
+}
+.swatches button:hover { transform: scale(1.1); }
+.swatches button[aria-pressed="true"] { box-shadow: 0 0 0 2px #000, 0 0 0 3.5px #fff; }
+.label { margin-top: 1.7rem; font: 600 .95rem var(--round); }
+.label + .picker { margin-top: .7rem; }
+figure { margin: 2.4rem 0 0; }
+figure img { display: block; width: 100%; height: auto; border-radius: 18px; }
+figcaption { margin-top: .7rem; }
+ol.steps { margin: 1.6rem 0 0; padding: 0; list-style: none; counter-reset: step; display: grid; gap: .9rem; }
+ol.steps li { counter-increment: step; display: grid; grid-template-columns: 2.1rem 1fr; align-items: baseline; }
+ol.steps li::before { content: counter(step); font: 700 1.3rem var(--round); color: var(--ember); }
+.note { margin-top: 1.6rem; padding-left: 1rem; border-left: 2px solid var(--ember); }
+footer { max-width: 44rem; margin: 0 auto; padding: 2rem 1.5rem 3rem; }
+
+@media (max-width: 1120px) {
+  .menubar nav, .menubar .extra { display: none; }
+  .menubar { padding: 0 8px; } /* bouton de langue à gauche : la bulle secondaire sort à droite */
+  .clock { display: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  *, *::before, *::after { transition-duration: .01s !important; animation: none !important; }
+  .macsec { height: auto; } .macsticky { position: relative; }
+}
+</style>
+</head>
+<body>
+
+<div class="stage" id="top">
+  <div class="menubar">
+    <nav aria-label="Sections">
+      <a href="#top" aria-label="Notch Island" style="display:flex"><svg class="applemark" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12.152 6.896c-.948 0-2.415-1.078-3.96-1.04-2.04.027-3.91 1.183-4.961 3.014-2.117 3.675-.546 9.103 1.519 12.09 1.013 1.454 2.208 3.09 3.792 3.039 1.52-.065 2.09-.987 3.935-.987 1.831 0 2.35.987 3.96.948 1.637-.026 2.676-1.48 3.676-2.948 1.156-1.688 1.636-3.325 1.662-3.415-.039-.013-3.182-1.221-3.22-4.857-.026-3.04 2.48-4.494 2.597-4.559-1.429-2.09-3.623-2.324-4.39-2.376-2-.156-3.675 1.09-4.61 1.09zM15.53 3.83c.843-1.012 1.4-2.427 1.245-3.83-1.207.052-2.662.805-3.532 1.818-.78.896-1.454 2.338-1.273 3.714 1.338.104 2.715-.688 3.559-1.701"/></svg></a>
+      <a class="brand" href="#top">Notch Island</a>
+      <a href="#activities" data-t="navFeatures">Features</a>
+      <a href="#themes" data-t="navThemes">Themes</a>
+      <a href="#install" data-t="navInstall">Install</a>
+    </nav>
+    <div class="right">
+      <a class="extra" href="https://github.com/SaeriaRSG/NotchIsland">GitHub</a>
+      <a class="extra" href="https://paypal.me/bryankawala" data-t="navDonate">Donate</a>
+      <button type="button" id="lang" aria-label="Passer en français">FR</button>
+      <span class="clock" id="clock"></span>
+    </div>
+  </div>
+
+  <div class="island" id="island" data-state="idle" data-material="matte" role="button" tabindex="0" aria-label="Open the island">
+    <div class="skin"><i class="l-glass"></i><i class="l-dim"></i><i class="l-veil"></i><i class="l-tint"></i><i class="l-edge"></i></div>
+    <div class="clip">
+      <div class="c c-idle"><div class="slot"><span class="rd" data-live="time">9:41</span></div><div class="slot"><span class="rd">82%</span></div></div>
+      <div class="c c-compact"></div>
+      <div class="c c-expanded"></div>
+    </div>
+    <div class="bubble" aria-hidden="true"></div>
+  </div>
+  <div class="airdrop" id="airdrop" aria-hidden="true">
+    <svg viewBox="0 0 30 30" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><g class="arcs"><path d="M5.5 19a10.5 10.5 0 1 1 19 0"/><path d="M9.8 17.500a6 6 0 1 1 10.400 0"/></g><circle cx="15" cy="15" r="1.8" fill="currentColor"/></svg>
+    <div><b>AirDrop</b><span id="airdropStatus"></span></div>
+  </div>
+  <div class="cursor" id="cursor" aria-hidden="true">
+    <svg viewBox="0 0 22 22"><path d="M3 2v16.5l4.400-4.100 2.900 6.600 2.8-1.200-2.900-6.500h6.200z" fill="#000" stroke="#fff" stroke-width="1.3" stroke-linejoin="round"/></svg>
+    <span class="fileic" style="--k:#0a84ff"><em>HEIC</em></span>
+  </div>
+</div>
+<div class="stage-fade"></div>
+
+<main>
+  <section class="scene" data-scene="hero">
+    <h1 data-t="h1">The notch was dead space. Now it's an island.</h1>
+    <p data-t="heroP">Notch Island turns your MacBook's notch into a Dynamic Island. Music, calls, timers, AirPods, downloads and notifications appear right where the notch is, then get out of the way.</p>
+    <div class="cta-row">
+      <a class="cta" href="https://github.com/SaeriaRSG/NotchIsland/releases/latest/download/NotchIsland.dmg" data-t="download">Download for macOS</a>
+      <span class="soft small" data-t="heroMeta">Free. macOS 13 or later, Apple Silicon and Intel.</span>
+    </div>
+    <p class="soft small" data-t="heroHint">The island at the top of this page is live. Hover it, or tap it.</p>
+  </section>
+
+  <section class="macsec" data-scene="mac" id="mac-demo" aria-label="Notch Island on a MacBook">
+    <div class="macsticky">
+      <div class="mac" id="mac">
+        <div class="macshadow"></div>
+        <div class="base"><div class="hinge"></div><div class="grille"></div><div class="grille"></div><div class="keys" id="macKeys"></div><div class="pad"></div></div>
+        <div class="lip"></div>
+        <div class="lid" id="lid">
+          <div class="lid-back"><i class="applelogo"></i></div>
+          <div class="lid-front">
+            <div class="macscreen" id="macScreen" data-step="" aria-hidden="true">
+              <div class="macbar"><span><svg class="applemark" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12.152 6.896c-.948 0-2.415-1.078-3.96-1.04-2.04.027-3.91 1.183-4.961 3.014-2.117 3.675-.546 9.103 1.519 12.09 1.013 1.454 2.208 3.09 3.792 3.039 1.52-.065 2.09-.987 3.935-.987 1.831 0 2.35.987 3.96.948 1.637-.026 2.676-1.48 3.676-2.948 1.156-1.688 1.636-3.325 1.662-3.415-.039-.013-3.182-1.221-3.22-4.857-.026-3.04 2.48-4.494 2.597-4.559-1.429-2.09-3.623-2.324-4.39-2.376-2-.156-3.675 1.09-4.61 1.09zM15.53 3.83c.843-1.012 1.4-2.427 1.245-3.83-1.207.052-2.662.805-3.532 1.818-.78.896-1.454 2.338-1.273 3.714 1.338.104 2.715-.688 3.559-1.701"/></svg><b>Finder</b><span data-t="mFile">File</span><span data-t="mEdit">Edit</span><span data-t="mView">View</span></span><span data-live="date"></span></div>
+              <div class="prop p-doc"><div class="bar"><i></i><i></i><i></i><span data-t="mDoc">Report</span></div><div class="lines"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div></div>
+              <div class="prop p-call"><div class="bar"><i></i><i></i><i></i><span>FaceTime</span></div><div class="tiles"><div><b>L</b></div><div><b>M</b></div></div></div>
+              <div class="prop p-finder"><div class="bar"><i></i><i></i><i></i><span data-t="mPhotos">Photos</span></div><div class="files">
+                <div class="f sel"><span class="fileic" style="--k:#0a84ff"><em>HEIC</em></span><span data-t="photo">Beach.heic</span></div>
+                <div class="f"><span class="fileic" style="--k:#ff453a"><em>PDF</em></span><span data-t="invoice">Invoice.pdf</span></div>
+                <div class="f"><span class="fileic" style="--k:#30d158"><em>XLS</em></span><span>Budget.xlsx</span></div></div></div>
+              <div class="island" id="macIsland" data-state="idle" data-material="matte">
+                <div class="skin"><i class="l-glass"></i><i class="l-dim"></i><i class="l-veil"></i><i class="l-tint"></i><i class="l-edge"></i></div>
+                <div class="clip">
+                  <div class="c c-idle"><div class="slot"><span class="rd" data-live="time">9:41</span></div><div class="slot"><span class="rd">82%</span></div></div>
+                  <div class="c c-compact"></div>
+                  <div class="c c-expanded"></div>
+                </div>
+              </div>
+              <div class="drag"><svg viewBox="0 0 22 22"><path d="M3 2v16.5l4.4-4.1 2.9 6.6 2.8-1.2-2.900-6.500h6.200z" fill="#000" stroke="#fff" stroke-width="1.3" stroke-linejoin="round"/></svg><span class="fileic" style="--k:#0a84ff"><em>HEIC</em></span></div>
+              <div class="off" id="macOff"></div>
+            </div>
+            <div class="glare"></div>
+          </div>
+        </div>
+      </div>
+      <div class="maccap"><div id="macCap"><h2></h2><p class="soft"></p></div></div>
+    </div>
+  </section>
+
+  <section class="scene" data-scene="states" id="states">
+    <h2 data-t="statesH">Invisible until something happens.</h2>
+    <p class="soft" data-t="statesP">The island has three sizes, and it moves between them on its own. Try them.</p>
+    <div class="picker" id="statePicker">
+      <button type="button" data-state="idle" aria-pressed="false" data-t="stIdle">Idle</button>
+      <button type="button" data-state="compact" aria-pressed="true" data-t="stCompact">Compact</button>
+      <button type="button" data-state="expanded" aria-pressed="false" data-t="stExpanded">Expanded</button>
+    </div>
+    <p class="caption" id="stateCaption" aria-live="polite"></p>
+  </section>
+
+  <section class="scene" data-scene="activities" id="activities">
+    <h2 data-t="actH">Pick one. Watch the notch.</h2>
+    <div class="picker" id="actPicker"></div>
+    <p class="caption" id="actCaption" aria-live="polite"></p>
+    <p class="soft small" data-t="actMore">Also in the island: notifications, today's reminders, weather, clipboard history, Focus mode, a Stay awake button, and alerts when the Mac runs hot or the disk fills up. A running activity always shows. Everything else can be switched off.</p>
+  </section>
+
+  <section class="scene" data-scene="themes" id="themes">
+    <h2 data-t="thH">Matte black, frosted, or real glass.</h2>
+    <p class="soft" data-t="thP">Around the notch the island always stays black, so the notch itself never shows. Colour and glass begin further out and fade into it.</p>
+    <div class="label" data-t="thMaterial">Material</div>
+    <div class="picker" id="matPicker">
+      <button type="button" data-mat="matte" aria-pressed="true" data-t="matMatte">Matte black</button>
+      <button type="button" data-mat="frost" aria-pressed="false" data-t="matFrost">Frosted glass</button>
+      <button type="button" data-mat="liquid" aria-pressed="false">Liquid Glass</button>
+    </div>
+    <div class="label"><span data-t="thColour">Colour</span><span class="soft" id="tintName"></span></div>
+    <div class="swatches" id="swatches"></div>
+    <figure>
+      <img src="images/hero.png" width="1600" height="640" loading="lazy" alt="The island in Liquid Glass on macOS 26, bending the wallpaper behind it along its edges" data-t-alt="figAlt">
+      <figcaption class="soft small" data-t="figCap">The real thing on macOS 26: a native glass lens that bends what is behind it. A browser can only imitate it.</figcaption>
+    </figure>
+  </section>
+
+  <section class="scene" data-scene="settings" id="settings">
+    <h2 data-t="setH">Settings that stay out of your way.</h2>
+    <p class="soft" data-t="setP">Five tabs, one per subject: the notch, the menu bar background, the theme, the widgets and general options. The theme tab previews your choices live, with the real materials.</p>
+    <div class="shots" id="shots">
+      <img src="images/settings-theme.png" width="1034" height="1300" loading="lazy" alt="Theme settings with a live preview" data-t-alt="setAlt1">
+      <img src="images/settings-notch.png" width="1034" height="1300" loading="lazy" alt="Notch settings" data-t-alt="setAlt2">
+    </div>
+  </section>
+
+  <section class="scene" data-scene="install" id="install">
+    <h2 data-t="inH">Three steps, no account.</h2>
+    <ol class="steps">
+      <li data-t="in1">Download NotchIsland.dmg and open it.</li>
+      <li data-t="in2">Drag Notch Island into Applications.</li>
+      <li data-t="in3">Launch it. The settings open and an icon appears in the menu bar.</li>
+    </ol>
+    <p class="note soft small" data-t="inNote">Notch Island is not on the App Store and is not notarised by Apple, so macOS asks you to confirm the first launch: right-click the app and choose Open, or use Open Anyway in System Settings, Privacy &amp; Security.</p>
+    <p data-t="inPrivacy">No account, no analytics, no tracking. The app reaches the internet for three things only: checking for updates, fetching Spotify cover art, and the weather of the city you type in.</p>
+    <div class="cta-row">
+      <a class="cta" href="https://github.com/SaeriaRSG/NotchIsland/releases/latest/download/NotchIsland.dmg" data-t="download">Download for macOS</a>
+      <a class="cta ghost" href="https://github.com/SaeriaRSG/NotchIsland/releases" data-t="allReleases">All releases</a>
+    </div>
+  </section>
+
+  <section class="scene" data-scene="maker" id="maker">
+    <h2 data-t="mkH">Free, and it stays free.</h2>
+    <p data-t="mk1">I'm a small vibe coder. I believe AI is finally letting creative people turn their ideas into real things, and Notch Island is one of mine.</p>
+    <p class="soft" data-t="mk2">AI and tokens aren't free, though. So I ask one thing in return: please don't take this project and resell it. If you'd like to support me with a tip or a coffee, I'd be very grateful.</p>
+    <div class="cta-row">
+      <a class="cta" href="https://paypal.me/bryankawala" data-t="donate">Donate with PayPal</a>
+      <a class="cta ghost" href="https://github.com/SaeriaRSG/NotchIsland/issues" data-t="issue">Report a bug or suggest an idea</a>
+    </div>
+  </section>
+</main>
+
+<footer class="soft small" data-t="footer">© 2026 SaeriaRSG. Notch Island is free to use but not open source: please don't redistribute, modify or sell it.</footer>
+
+<script>
+(() => {
+'use strict';
+const $ = (s, r = document) => r.querySelector(s);
+const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+
+/* ---------- Textes (anglais / français, comme l'app) ---------- */
+const T = {
+  en: {
+    navDonate: 'Donate', navFeatures: 'Features', navThemes: 'Themes', navInstall: 'Install',
+    h1: "The notch was dead space. Now it's an island.",
+    heroP: "Notch Island turns your MacBook's notch into a Dynamic Island. Music, calls, timers, AirPods, downloads and notifications appear right where the notch is, then get out of the way.",
+    download: 'Download for macOS', heroMeta: 'Free. macOS 13 or later, Apple Silicon and Intel.',
+    heroHint: 'The island at the top of this page is live. Hover it, or tap it.',
+    statesH: 'Invisible until something happens.',
+    statesP: 'The island has three sizes, and it moves between them on its own. Try them.',
+    stIdle: 'Idle', stCompact: 'Compact', stExpanded: 'Expanded',
+    capIdle: 'Nothing at all, or the information you pick for each side of the notch: clock, date, battery, next meeting, CPU, memory, weather.',
+    capCompact: 'The activity in progress, with a second one waiting in a small bubble beside it.',
+    capExpanded: 'Hover the notch, click it, or press ⌥⌘N to open the full panel and its controls.',
+    actH: 'Pick one. Watch the notch.',
+    actMore: "Also in the island: notifications, today's reminders, weather, clipboard history, Focus mode, a Stay awake button, and alerts when the Mac runs hot or the disk fills up. A running activity always shows. Everything else can be switched off.",
+    thH: 'Matte black, frosted, or real glass.',
+    thP: 'Around the notch the island always stays black, so the notch itself never shows. Colour and glass begin further out and fade into it.',
+    thMaterial: 'Material', thColour: 'Colour', matMatte: 'Matte black', matFrost: 'Frosted glass',
+    figAlt: 'The island in Liquid Glass on macOS 26, bending the wallpaper behind it along its edges',
+    figCap: 'The real thing on macOS 26: a native glass lens that bends what is behind it. A browser can only imitate it.',
+    inH: 'Three steps, no account.',
+    in1: 'Download NotchIsland.dmg and open it.', in2: 'Drag Notch Island into Applications.',
+    in3: 'Launch it. The settings open and an icon appears in the menu bar.',
+    inNote: 'Notch Island is not on the App Store and is not notarised by Apple, so macOS asks you to confirm the first launch: right-click the app and choose Open, or use Open Anyway in System Settings, Privacy & Security.',
+    inPrivacy: 'No account, no analytics, no tracking. The app reaches the internet for three things only: checking for updates, fetching Spotify cover art, and the weather of the city you type in.',
+    allReleases: 'All releases',
+    mkH: 'Free, and it stays free.',
+    mk1: "I'm a small vibe coder. I believe AI is finally letting creative people turn their ideas into real things, and Notch Island is one of mine.",
+    mk2: "AI and tokens aren't free, though. So I ask one thing in return: please don't take this project and resell it. If you'd like to support me with a tip or a coffee, I'd be very grateful.",
+    donate: 'Donate with PayPal', issue: 'Report a bug or suggest an idea',
+    footer: "© 2026 SaeriaRSG. Notch Island is free to use but not open source: please don't redistribute, modify or sell it.",
+    islandOpen: 'Open the island', islandClose: 'Close the island', otherLang: 'Passer en français',
+    music: 'Music', timer: 'Timer', airpods: 'AirPods', call: 'Call', dl: 'Download', meeting: 'Meeting', volume: 'Volume', brightness: 'Brightness', notif: 'Messages', charging: 'Charging', shelf: 'File shelf',
+    dMusic: 'Artwork, title, progress and controls for Music, Spotify and anything playing in a browser. It steps aside when the video is already on screen.',
+    dTimer: 'Timer and stopwatch with presets and a progress ring. The music keeps playing in the bubble next to it.',
+    dAirpods: 'AirPods connecting, with the battery of each bud and of the case.',
+    dCall: 'Green and orange dots when the camera or the microphone is on, and one button to mute the mic for every app at once.',
+    dDl: 'Downloads in progress from Safari, Chrome, Edge and Firefox, then a shortcut to the finished file.',
+    dMeeting: 'Your next Calendar meeting with a countdown and a Join button for Teams, Zoom or Meet.',
+    dVolume: 'Press the volume keys: the level shows in the notch, in place of the big macOS bubble if you like. The speaker changes with the level.',
+    dBrightness: 'Same for the brightness keys: a sun and a level bar on either side of the notch, then it disappears.',
+    dNotif: 'Notifications from Messages, WhatsApp, Discord, Mail, Slack, Teams and others: the app icon and the sender in the notch, the message in the panel. You can hide the content, or ignore an app.',
+    dCharging: 'Charger plugged in, low battery at 20% and 10%, fully charged.',
+    dShelf: 'Drag a file towards the notch: the island opens by itself and keeps it on a shelf. One click on the paper plane sends everything by AirDrop.',
+    prev: 'Previous track', next: 'Next track', play: 'Play', pause: 'Pause', resume: 'Resume', reset: 'Reset',
+    left: 'Left', right: 'Right', caseL: 'Case', connected: 'Connected',
+    micUse: 'is using the microphone', micMuted: 'Microphone muted for every app', mute: 'Mute microphone', unmute: 'Unmute',
+    of: 'of', soon: 'in 5 min', starts: 'Starts in 5 min', join: 'Join', review: 'Design review',
+    chargingT: 'Charging', full: 'Full in 42 min', files: '2 files', shelfHint: 'Drop files here', invoice: 'Invoice.pdf', photo: 'Beach.heic',
+    tints: { none: 'None', ruby: 'Ruby', amber: 'Amber', lime: 'Lime', mint: 'Mint', ocean: 'Ocean', indigo: 'Indigo', orchid: 'Orchid', aurora: 'Aurora', sunset: 'Sunset', graphite: 'Graphite', artwork: 'Current artwork' }
+  },
+  fr: {
+    navDonate: 'Faire un don', navFeatures: 'Fonctions', navThemes: 'Thèmes', navInstall: 'Installer',
+    h1: "L'encoche ne servait à rien. C'est devenu une île.",
+    heroP: "Notch Island transforme l'encoche de votre MacBook en Dynamic Island. Musique, appels, minuteurs, AirPods, téléchargements et notifications s'affichent là où se trouve l'encoche, puis s'effacent.",
+    download: 'Télécharger pour macOS', heroMeta: 'Gratuit. macOS 13 ou plus récent, Apple Silicon et Intel.',
+    heroHint: "L'île en haut de cette page fonctionne vraiment. Survolez-la, ou touchez-la.",
+    statesH: "Invisible tant qu'il ne se passe rien.",
+    statesP: "L'île a trois tailles et passe de l'une à l'autre toute seule. Essayez-les.",
+    stIdle: 'Repos', stCompact: 'Compacte', stExpanded: 'Étendue',
+    capIdle: "Rien du tout, ou les informations de votre choix de chaque côté de l'encoche : heure, date, batterie, prochaine réunion, processeur, mémoire, météo.",
+    capCompact: "L'activité en cours, et une seconde qui attend dans une petite bulle à côté.",
+    capExpanded: "Survolez l'encoche, cliquez dessus ou appuyez sur ⌥⌘N pour ouvrir le panneau complet et ses commandes.",
+    actH: "Choisissez. Regardez l'encoche.",
+    actMore: "Aussi dans l'île : notifications, rappels du jour, météo, historique du presse-papiers, mode Concentration, bouton « Rester éveillé », alertes quand le Mac chauffe ou que le disque se remplit. Une activité en cours s'affiche toujours. Tout le reste se désactive.",
+    thH: 'Noir mat, verre dépoli ou vrai verre.',
+    thP: "Autour de l'encoche, l'île reste toujours noire : l'encoche ne se voit jamais. La couleur et le verre commencent plus loin et s'y fondent.",
+    thMaterial: 'Matière', thColour: 'Couleur', matMatte: 'Noir mat', matFrost: 'Verre dépoli',
+    figAlt: "L'île en Liquid Glass sur macOS 26, qui déforme le fond d'écran le long de ses bords",
+    figCap: "La vraie, sur macOS 26 : une lentille de verre native qui déforme ce qui se trouve derrière. Un navigateur ne peut que l'imiter.",
+    inH: 'Trois étapes, aucun compte.',
+    in1: 'Téléchargez NotchIsland.dmg et ouvrez-le.', in2: 'Glissez Notch Island dans Applications.',
+    in3: "Lancez-la. Les réglages s'ouvrent et une icône apparaît dans la barre de menus.",
+    inNote: "Notch Island n'est pas sur l'App Store et n'est pas notarisée par Apple : macOS demande de confirmer le premier lancement. Clic droit sur l'app puis Ouvrir, ou « Ouvrir quand même » dans Réglages Système, Confidentialité et sécurité.",
+    inPrivacy: "Aucun compte, aucune statistique, aucun pistage. L'app ne va sur Internet que pour trois choses : chercher les mises à jour, récupérer les pochettes Spotify, et la météo de la ville que vous saisissez.",
+    allReleases: 'Toutes les versions',
+    mkH: 'Gratuit, et ça le restera.',
+    mk1: "Je suis un petit vibe coder. Je crois que l'IA permet enfin aux créatifs de donner vie à leurs idées, et Notch Island est l'une des miennes.",
+    mk2: "Mais l'IA et les tokens ne sont pas gratuits. Je demande donc une seule chose en retour : ne reprenez pas ce projet pour le revendre. Et si vous voulez me soutenir avec un pourboire ou un café, je vous en serai très reconnaissant.",
+    donate: 'Faire un don avec PayPal', issue: 'Signaler un bug ou proposer une idée',
+    footer: "© 2026 SaeriaRSG. Notch Island est gratuite mais n'est pas open source : merci de ne pas la redistribuer, la modifier ni la vendre.",
+    islandOpen: "Ouvrir l'île", islandClose: "Fermer l'île", otherLang: 'Switch to English',
+    music: 'Musique', timer: 'Minuteur', airpods: 'AirPods', call: 'Appel', dl: 'Téléchargement', meeting: 'Réunion', volume: 'Volume', brightness: 'Luminosité', notif: 'Messages', charging: 'Charge', shelf: 'Étagère de fichiers',
+    dMusic: "Pochette, titre, progression et commandes pour Musique, Spotify et tout ce qui joue dans un navigateur. Elle s'efface quand la vidéo est déjà à l'écran.",
+    dTimer: 'Minuteur et chronomètre avec préréglages et anneau de progression. La musique continue dans la bulle à côté.',
+    dAirpods: 'Connexion des AirPods, avec la batterie de chaque écouteur et du boîtier.',
+    dCall: "Points vert et orange quand la caméra ou le micro est allumé, et un bouton pour couper le micro de toutes les apps d'un coup.",
+    dDl: 'Téléchargements en cours de Safari, Chrome, Edge et Firefox, puis un raccourci vers le fichier terminé.',
+    dMeeting: 'Votre prochaine réunion du Calendrier, avec compte à rebours et bouton Rejoindre pour Teams, Zoom ou Meet.',
+    dVolume: "Appuyez sur les touches de volume : le niveau s'affiche dans l'encoche, à la place de la grosse bulle de macOS si vous voulez. Le haut-parleur change avec le niveau.",
+    dBrightness: "Pareil pour les touches de luminosité : un soleil et une barre de niveau de part et d'autre de l'encoche, puis tout disparaît.",
+    dNotif: "Les notifications de Messages, WhatsApp, Discord, Mail, Slack, Teams et d'autres : l'icône de l'app et l'expéditeur dans l'encoche, le message dans le panneau. Vous pouvez masquer le contenu, ou ignorer une app.",
+    dCharging: 'Chargeur branché, batterie faible à 20 % et 10 %, charge terminée.',
+    dShelf: "Glissez un fichier vers l'encoche : l'île s'ouvre toute seule et le garde sur une étagère. Un clic sur l'avion en papier envoie le tout par AirDrop.",
+    prev: 'Piste précédente', next: 'Piste suivante', play: 'Lecture', pause: 'Pause', resume: 'Reprendre', reset: 'Remettre à zéro',
+    left: 'Gauche', right: 'Droite', caseL: 'Boîtier', connected: 'Connectés',
+    micUse: 'utilise le micro', micMuted: 'Micro coupé pour toutes les apps', mute: 'Couper le micro', unmute: 'Réactiver',
+    of: 'sur', soon: 'dans 5 min', starts: 'Commence dans 5 min', join: 'Rejoindre', review: 'Revue de design',
+    chargingT: 'En charge', full: 'Pleine dans 42 min', files: '2 fichiers', shelfHint: 'Glissez-y vos fichiers', invoice: 'Facture.pdf', photo: 'Plage.heic',
+    tints: { none: 'Aucune', ruby: 'Rubis', amber: 'Ambre', lime: 'Citron vert', mint: 'Menthe', ocean: 'Océan', indigo: 'Indigo', orchid: 'Orchidée', aurora: 'Aurore', sunset: 'Crépuscule', graphite: 'Graphite', artwork: 'Pochette en cours' }
+  }
+};
+
+/* ---------- Données de démonstration ---------- */
+const TRACKS = [
+  { title: 'Midnight Drive', artist: 'Neon Coast', c: ['#f7b267', '#e85d75', '#7b3fa0'], acc: '#f59e6c', dur: 223 },
+  { title: 'Glass Tides', artist: 'Mira Solen', c: ['#7dd3fc', '#2f6bff', '#1b1464'], acc: '#7dd3fc', dur: 198 },
+  { title: 'Paper Lanterns', artist: 'Okono', c: ['#d9f99d', '#2dd4a7', '#0f766e'], acc: '#86efac', dur: 251 }
+];
+const TINTS = {
+  none: null, ruby: ['#FF4D6D', '#FF8A5B'], amber: ['#FF9F1C', '#FFD166'], lime: ['#A3E635', '#2DD4A7'],
+  mint: ['#2DD4A7', '#38BDF8'], ocean: ['#2F6BFF', '#19C8D8'], indigo: ['#4F46E5', '#A855F7'],
+  orchid: ['#D946EF', '#FB7185'], aurora: ['#8B5CF6', '#3B82F6', '#22D3EE'], sunset: ['#FFB347', '#FF5E62', '#8E44EC'],
+  graphite: ['#7B8794', '#C3CAD4'], artwork: 'artwork'
+};
+const TINT_STRENGTH = { matte: .92, frost: .5, liquid: .36 };
+const ACTS = ['music', 'timer', 'airpods', 'call', 'dl', 'meeting', 'notif', 'volume', 'brightness', 'charging', 'shelf'];
+// Volume, luminosité et charge ne vivent que dans la pilule : pas de carte dans le panneau étendu.
+const PILL_ONLY = ['volume', 'brightness', 'charging'];
+
+const S = {
+  lang: 'en', scene: 'hero', force: null, hover: false, pinned: false,
+  demo: 'compact', activity: 'music', picked: false,
+  material: 'matte', tint: 'none',
+  track: 0, pos: 72, playing: true, timer: 300, timerTotal: 300, timerOn: true, muted: false, awake: false, volume: .62, bright: .7, notif: 0, dl: 12.4, call: 42, shelf: 1, dragging: false, hold: false, demoId: 0, adId: 0
+};
+const island = $('#island'), cCompact = $('.c-compact', island), cExpanded = $('.c-expanded', island), bubble = $('.bubble');
+const macIsland = $('#macIsland'), macCompact = $('.c-compact', macIsland), macExpanded = $('.c-expanded', macIsland);
+const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const t = k => T[S.lang][k];
+
+Object.assign(T.en, {
+  mFile: 'File', mEdit: 'Edit', mView: 'View', mDoc: 'Report', mPhotos: 'Photos',
+  setH: 'Settings that stay out of your way.',
+  setP: 'Five tabs, one per subject: the notch, the menu bar background, the theme, the widgets and general options. The theme tab previews your choices live, with the real materials.',
+  setAlt1: 'Theme settings with a live preview', setAlt2: 'Notch settings',
+  macCaps: {
+    intro: ['Here is how it looks on a Mac.', 'Keep scrolling: it opens.'],
+    outro: ['Your turn.', 'The island is back at the top of the page: hover it, change its theme, start a timer.'],
+    music: ['Music starts.', 'Artwork and live bars sit on each side of the notch. Hover, and the controls are right there.'],
+    call: ['A call comes in.', 'Camera and microphone dots, the call timer, and one chip to mute the mic for every app.'],
+    shelf: ['A file to send.', 'Drag it towards the notch: the island opens, keeps it on the shelf, and AirDrop is one click away.'],
+    notif: ['A message arrives.', 'The app and the sender in the notch, the text just below. Nothing slides over your work.'],
+    theme: ['Make it match your desktop.', 'Matte black, frosted glass or Liquid Glass, with your own colours.']
+  },
+  callTitle: 'Call in progress', muteMic: 'Mute mic', micMutedChip: 'Mic muted', stayAwake: 'Stay awake', awakeFor: '1 h',
+  chrono: 'Stopwatch', inMin: ' · in 5 min', gL: 'L', gR: 'R', gCase: 'Case', mb: 'MB', dec: '.',
+  airdrop: 'Send with AirDrop', now: 'now', dismiss: 'Dismiss',
+  notifs: [['msg', 'Léa', 'Are you here in 10 minutes? I saved you a seat.'], ['wa', 'Family', 'Mum: photos from Sunday are in the album'], ['dc', 'Notch Island', '#general — Maya: the new build is up, go try it']], dropHere: 'Drop your files here', adSending: 'Sending Beach.heic to iPhone…', adSent: 'Beach.heic sent to iPhone', clear: 'Clear the shelf', openDl: 'Open the Downloads folder', stop: 'Stop'
+});
+Object.assign(T.fr, {
+  mFile: 'Fichier', mEdit: 'Édition', mView: 'Présentation', mDoc: 'Rapport', mPhotos: 'Photos',
+  setH: 'Des réglages qui restent à leur place.',
+  setP: "Cinq onglets, un par sujet : l'encoche, le fond de la barre de menus, le thème, les widgets et les options générales. L'onglet Thème montre vos choix en direct, avec les vraies matières.",
+  setAlt1: 'Réglages du thème avec aperçu en direct', setAlt2: "Réglages de l'encoche",
+  macCaps: {
+    intro: ['Voilà ce que ça donne sur un Mac.', "Continuez à défiler : il s'ouvre."],
+    outro: ['À vous de jouer.', "L'île revient en haut de la page : survolez-la, changez son thème, lancez un minuteur."],
+    music: ['La musique démarre.', "La pochette et les barres se posent de chaque côté de l'encoche. Au survol, les commandes sont là."],
+    call: ['Un appel arrive.', "Les points caméra et micro, la durée de l'appel, et un bouton pour couper le micro de toutes les apps."],
+    shelf: ['Un fichier à envoyer.', "Glissez-le vers l'encoche : l'île s'ouvre, le garde sur l'étagère, et AirDrop est à un clic."],
+    notif: ['Un message arrive.', "L'app et l'expéditeur dans l'encoche, le texte juste en dessous. Rien ne passe par-dessus votre travail."],
+    theme: ['Accordez-la à votre bureau.', 'Noir mat, verre dépoli ou Liquid Glass, avec vos couleurs.']
+  },
+  callTitle: 'Appel en cours', muteMic: 'Couper le micro', micMutedChip: 'Micro coupé', stayAwake: 'Rester éveillé', awakeFor: '1 h',
+  chrono: 'Chrono', inMin: ' · dans 5 min', gL: 'G', gR: 'D', gCase: 'Boîtier', mb: 'Mo', dec: ',',
+  airdrop: 'Envoyer par AirDrop', now: 'maintenant', dismiss: 'Masquer',
+  notifs: [['msg', 'Léa', "Tu es là dans 10 minutes ? Je t'ai gardé une place."], ['wa', 'Famille', "Maman : les photos de dimanche sont dans l'album"], ['dc', 'Notch Island', '#général — Maya : la nouvelle version est dispo, testez-la']], dropHere: 'Dépose tes fichiers ici', adSending: 'Envoi de Plage.heic vers iPhone…', adSent: 'Plage.heic envoyé vers iPhone', clear: "Vider l'étagère", openDl: 'Ouvrir le dossier Téléchargements', stop: 'Arrêter'
+});
+
+/* ---------- Icônes (équivalents des symboles SF de l'app) ---------- */
+const FILL = {
+  play: '<path d="M7 4.5v15l13-7.500z"/>',
+  pause: '<rect x="5.5" y="4.5" width="4.8" height="15" rx="1.2"/><rect x="13.7" y="4.5" width="4.8" height="15" rx="1.2"/>',
+  next: '<path d="M2.5 6v12l9.5-6zM12 6v12l9.5-6z"/>',
+  prev: '<path d="M21.5 6v12L12 12zM12 6v12l-9.5-6z"/>',
+  bolt: '<path d="M13.5 2 5 13.500h6L9.5 22 19 10h-6z"/>',
+  airpods: '<path d="M7.2 3.500a4 4 0 0 0-.4 8l.9.050V19a1.5 1.5 0 0 0 3 0V7.300a3.8 3.8 0 0 0-3.5-3.800zM16.8 3.500a4 4 0 0 1 .4 8l-.9.050V19a1.5 1.5 0 0 1-3 0V7.300a3.8 3.8 0 0 1 3.5-3.800z"/><path d="M3.3 6.200c-.9.3-1.3 1.2-1.3 2s.4 1.7 1.3 2zM20.7 6.200c.9.3 1.3 1.2 1.3 2s-.4 1.7-1.3 2z"/>',
+  phone: '<path d="M6.6 10.800a15.1 15.1 0 0 0 6.6 6.600l2.2-2.200a1 1 0 0 1 1-.25c1.1.37 2.3.57 3.6.57a1 1 0 0 1 1 1V20a1 1 0 0 1-1 1A17 17 0 0 1 3 4a1 1 0 0 1 1-1h3.500a1 1 0 0 1 1 1c0 1.250.2 2.450.57 3.570a1 1 0 0 1-.25 1z"/>',
+  folder: '<path d="M2.5 6.500a2 2 0 0 1 2-2h4.200l2 2.200h8.800a2 2 0 0 1 2 2v8.800a2 2 0 0 1-2 2h-15a2 2 0 0 1-2-2z"/>',
+  plane: '<path d="M2.5 11 21.5 2.5 14 21.500l-3-7.500z"/>',
+  trayin: '<path d="M12 2.5v8m0 0-3-3m3 3 3-3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M5.5 12 3 15.5V19a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-3.5L18.5 12h-2l2 3.5H15a3 3 0 0 1-6 0H5.5l2-3.5z"/>',
+  tray: '<path d="M6.3 4h11.400l3.8 8.500V18a2 2 0 0 1-2 2h-15a2 2 0 0 1-2-2v-5.500zm1.3 2-2.7 6.500H9a3 3 0 0 0 6 0h4.100L16.4 6zM8 8h8v1.500H8z"/>',
+  mic: '<rect x="8.5" y="2.5" width="7" height="12" rx="3.5"/><path d="M5 11.500a7 7 0 0 0 14 0h-1.800a5.2 5.2 0 0 1-10.4 0zM11.1 18h1.800v3.500h-1.800z"/>',
+  xfill: '<path d="M12 2.5a9.5 9.5 0 1 0 0 19 9.5 9.5 0 0 0 0-19zm-3.9 5 3.9 3.9 3.9-3.9 1.1 1.1-3.9 3.9 3.9 3.9-1.1 1.1-3.9-3.9-3.9 3.9-1.1-1.1 3.9-3.9-3.9-3.9z"/>'
+};
+const LINE = {
+  x: '<path d="M6 6l12 12M18 6 6 18" stroke-width="3"/>',
+  down: '<path d="M12 4v15m0 0-6-6m6 6 6-6" stroke-width="3.2"/>',
+  cal: '<rect x="3.5" y="5" width="17" height="15.5" rx="3"/><path d="M3.5 10h17M8 3v3.500M16 3v3.5"/>',
+  trash: '<path d="M4 7h16M9.5 7V4h5v3M6.5 7l1 13h9l1-13"/>',
+  cup: '<path d="M5 9h11v5a5.5 5.5 0 0 1-11 0zM16 10h1.800a2.3 2.3 0 0 1 0 4.600H16M4 21h13"/>',
+  watch: '<circle cx="12" cy="13.5" r="7.5"/><path d="M12 9.500v4M9.5 2.500h5"/>',
+  timer: '<circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2M9.5 2h5"/>',
+  waves: '<path d="M15 9a4.5 4.5 0 0 1 0 6M17.8 6.500a8 8 0 0 1 0 11"/>'
+};
+const ic = n => FILL[n]
+  ? `<svg class="ic" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">${FILL[n]}</svg>`
+  : `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${LINE[n]}</svg>`;
+// Comme HUDSymbols : le haut-parleur gagne des ondes avec le niveau, le soleil grandit après la moitié.
+const hudIcon = body => `<svg class="ic" style="width:17px;height:17px" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">${body}</svg>`;
+const speaker = level => {
+  const n = level <= .001 ? 0 : level < .34 ? 1 : level < .67 ? 2 : 3;
+  const waves = ['M14.5 10a3 3 0 0 1 0 4', 'M17 7.5a6.5 6.5 0 0 1 0 9', 'M19.5 5a10 10 0 0 1 0 14'].slice(0, n).map(d => `<path d="${d}"/>`).join('');
+  return hudIcon(`<path d="M2 9.5v5h3.2l4.8 4V5.5l-4.8 4z" fill="currentColor" stroke="none"/>${n ? waves : '<path d="M14 9.5l5 5m0-5-5 5"/>'}`);
+};
+const sun = level => {
+  const big = level >= .5, r1 = big ? 7.6 : 7, r2 = big ? 10.4 : 8.2;
+  const rays = [...Array(8)].map((_, i) => {
+    const a = i * Math.PI / 4, c = Math.cos(a), d = Math.sin(a);
+    return `M${(12 + r1 * c).toFixed(1)} ${(12 + r1 * d).toFixed(1)}L${(12 + r2 * c).toFixed(1)} ${(12 + r2 * d).toFixed(1)}`;
+  }).join('');
+  return hudIcon(`<circle cx="12" cy="12" r="${big ? 4.6 : 3.8}" fill="currentColor" stroke="none"/><path d="${rays}"/>`);
+};
+// Icônes d'apps de messagerie : des pastilles génériques aux couleurs de l'app (pas les logos des marques).
+const APP_TILE = { msg: 'linear-gradient(#5ff777, #0bbd29)', wa: 'linear-gradient(#5efc7b, #25d366)', dc: 'linear-gradient(#7985ff, #5865f2)' };
+const appTile = (k, size) => `<span class="apptile" style="--s:${size}px;background:${APP_TILE[k]}"><svg viewBox="0 0 24 24" fill="#fff" aria-hidden="true"><path d="M12 4.5c-4.700 0-8.500 3.100-8.500 7 0 2.200 1.200 4.100 3.100 5.400-.2 1-.8 2-1.600 2.800 1.600-.1 3.100-.7 4.300-1.600.9.200 1.800.4 2.700.4 4.700 0 8.500-3.100 8.500-7s-3.800-7-8.500-7z"/></svg></span>`.replace(/(\d)00\b/g, '$1');
+const battery = (level, bolt) => `<svg width="26" height="12" viewBox="0 0 26 12" fill="currentColor" aria-hidden="true"><rect x=".5" y=".5" width="21.5" height="11" rx="3.5" fill="none" stroke="currentColor" opacity=".5"/><rect x="2" y="2" width="${(18.5 * level).toFixed(1)}" height="8" rx="2"/><path d="M23.5 4v4c.9-.3 1.5-1 1.5-2s-.6-1.7-1.5-2z" opacity=".6"/>${bolt ? '<path d="M12.5 1 8 6.800h3L10 11l4.8-6h-3z" fill="#0" stroke="#0" stroke-width="1.6"/><path d="M12.5 1 8 6.800h3L10 11l4.8-6h-3z"/>' : ''}</svg>`;
+const fmt = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+const bytes = mb => mb.toFixed(1).replace('.', t('dec')) + ' ' + t('mb');
+const wave = h => `<span class="wave" style="--h:${h}px"><i></i><i></i><i></i><i></i><i></i></span>`;
+// Anneau : `live` = nom de la valeur qui le remplit (minuteur), sinon niveau fixe de 0 à 1.
+const ring = (size, sw, fill) => {
+  const r = (size - sw) / 2, c = 2 * Math.PI * r, at = `cx="${size / 2}" cy="${size / 2}" r="${r}" stroke-width="${sw}"`;
+  const arc = typeof fill === 'number' ? `stroke-dasharray="${c.toFixed(1)}" stroke-dashoffset="${(c * (1 - fill)).toFixed(1)}"`
+    : fill === 'spin' ? `stroke-dasharray="${(c * .3).toFixed(1)} ${c.toFixed(1)}"` : `data-ring="${r}" stroke-dasharray="${c.toFixed(1)}"`;
+  return `<svg class="ring" width="${size}" height="${size}" viewBox="0 0 ${size} ${size}"><circle ${at}/><circle ${at} ${arc}/></svg>`;
+};
+const spinner = s => `<span class="spin" style="--s:${s}px">${ring(30, 2.5, 'spin')}${ic('down')}</span>`;
+const callIcon = s => `<span class="callic" style="--s:${s}px">${ic('phone')}</span>`;
+const slots = (l, r, extra = '') => `<div class="slot">${l}</div><div class="slot">${r}</div>${extra}`;
+
+/* ---------- Pilule : une icône à gauche de l'encoche, une valeur à droite ---------- */
+const COMPACT = {
+  music: () => slots('<span class="art sm"></span>', wave(14)),
+  timer: () => slots(`<span class="orange">${ring(23, 2.8)}</span>`, '<span class="rd orange" data-live="timer"></span>'),
+  airpods: () => slots(ic('airpods'), '<span class="rd green">85%</span>'),
+  call: () => slots(callIcon(24), '<span class="rd green" data-live="call"></span>', '<span class="pdots"><i></i><i data-live="micdot"></i></span>'),
+  dl: () => slots(spinner(22), '<span class="rd blue" style="font-size:10px" data-live="dl"></span>'),
+  meeting: () => slots(`<span class="red">${ic('cal')}</span>`, '<span class="rd" style="font-size:11px">5 min</span>'),
+  volume: () => slots('<span data-hud="vol"></span>', '<span class="level"><i data-live="vol"></i></span>'),
+  brightness: () => slots('<span data-hud="bri"></span>', '<span class="level"><i data-live="bri"></i></span>'),
+  notif: () => slots(appTile(t('notifs')[S.notif][0], 26), `<span class="ntitle">${t('notifs')[S.notif][1]}</span>`),
+  charging: () => slots(`<span class="green">${ic('bolt')}</span>`, '<span class="rd green">80%</span>'),
+  shelf: () => slots(ic('tray'), '<span class="rd" data-live="shelfn"></span>')
+};
+
+/* ---------- Panneau étendu : les cartes de l'app, dans leur ordre ---------- */
+const CARD = {
+  top: () => `<div class="top"><span class="date" data-live="date"></span><span class="badge">${S.activity === 'charging' ? '80%' + battery(.8, true) : '82%' + battery(.82)}</span></div>`,
+  media: () => `<div class="media">
+    <div class="head"><span class="art"></span><div class="tx"><b data-live="title"></b><span data-live="artist"></span></div>${wave(18)}</div>
+    <div class="prog"><span data-live="pos"></span><div class="track"><i data-live="bar"></i></div><span data-live="rem"></span></div>
+    <div class="ctl"><button type="button" data-act="prev" aria-label="${t('prev')}">${ic('prev')}</button>
+      <button type="button" data-act="toggle" aria-label="${S.playing ? t('pause') : t('play')}">${ic(S.playing ? 'pause' : 'play')}</button>
+      <button type="button" data-act="next" aria-label="${t('next')}">${ic('next')}</button></div></div>`,
+  toolbar: () => `<div class="chips">${ic('timer')}${[1, 5, 10, 25].map(m => `<button type="button" class="chip" data-act="tstart" data-arg="${m}">${m} min</button>`).join('')}
+    <span class="grow"></span><button type="button" class="chip" data-act="noop">${ic('watch')}${t('chrono')}</button></div>`,
+  timer: () => `<div class="card"><span class="orange">${ring(32, 3.8)}</span><div class="timetx"><span>${t('timer')}</span><b data-live="timer"></b></div>
+    <button type="button" class="cb" style="--t:#ff9f0a" data-act="timer" aria-label="${S.timerOn ? t('pause') : t('resume')}">${ic(S.timerOn ? 'pause' : 'play')}</button>
+    <button type="button" class="cb" style="--t:#8e8e93" data-act="tstop" aria-label="${t('stop')}">${ic('x')}</button></div>`,
+  airpods: () => `<div class="card"><span class="airic">${ic('airpods')}</span><div class="tx"><b>AirPods Pro</b><span>${t('connected')}</span></div>
+    <div class="gauges">${[['gL', 85], ['gR', 90], ['gCase', 60]].map(([k, v]) => `<div class="gauge"><div>${ring(26, 3, v / 100)}<b>${v}</b></div>${t(k)}</div>`).join('')}</div></div>`,
+  call: () => `<div class="card" style="gap:10px">${callIcon(32)}<div class="tx"><b>${t('callTitle')}</b><span>FaceTime</span></div>
+    <span class="dots"><i></i><i data-live="micdot"></i></span><span class="calltime" data-live="call"></span></div>`,
+  sys: () => `<div class="chips sys"><button type="button" class="chip" style="--t:#ffd60a${S.awake ? ';background:rgba(255,214,10,.28)' : ''}" data-act="awake">${ic('cup')}${S.awake ? t('awakeFor') : t('stayAwake')}</button>
+    ${S.activity === 'call' ? `<button type="button" class="chip" style="--t:${S.muted ? '#ff453a' : '#ff9f0a'}" data-act="mute">${ic('mic')}${S.muted ? t('micMutedChip') : t('muteMic')}</button>` : ''}</div>`,
+  notif: () => { const [k, from, body] = t('notifs')[S.notif]; return `<div class="notif">${appTile(k, 34)}<div class="ntx"><div><b>${from}</b><span>${t('now')}</span></div><p>${body}</p></div>
+    <button type="button" class="nx" data-act="nextNotif" aria-label="${t('dismiss')}">${ic('xfill')}</button></div>`; },
+  meeting: () => `<div class="card" style="gap:10px"><i class="mbar"></i><div class="tx"><b>${t('review')}</b><span>10:00 – 10:30${t('inMin')}</span></div>
+    <button type="button" class="join" data-act="noop">${t('join')}</button></div>`,
+  dl: () => `<div class="card">${spinner(30)}<div class="tx"><b>NotchIsland.dmg</b><span data-live="dlsub"></span></div>
+    <button type="button" class="cb s" data-act="noop" aria-label="${t('openDl')}">${ic('folder')}</button></div>`,
+  shelf: () => S.shelf === 0
+    ? `<div class="shelf"><span class="hint">${ic('trayin')}${t('dropHere')}</span></div>`
+    : `<div class="shelf"><div class="items">
+      <div class="item${S.fresh ? ' new' : ''}"><span class="fileic" style="--k:#0a84ff"><em>HEIC</em></span><span>${t('photo')}</span></div></div>
+    <div class="sbs"><button type="button" class="sb" data-act="airdrop" aria-label="${t('airdrop')}">${ic('plane')}</button><button type="button" class="sb" data-act="clearShelf" aria-label="${t('clear')}">${ic('trash')}</button></div></div>`
+};
+// Une activité en cours s'affiche toujours : la lecture reste dans le panneau, les autres cartes s'y ajoutent.
+const PANEL = {
+  music: ['media', 'toolbar'], timer: ['media', 'timer'], airpods: ['airpods', 'media'], call: ['call', 'media', 'sys'],
+  dl: ['media', 'dl'], meeting: ['meeting', 'media'], volume: ['media', 'sys'], brightness: ['media', 'sys'], notif: ['media', 'notif'], charging: ['media', 'sys'], shelf: ['media', 'shelf']
+};
+const EXPANDED = Object.fromEntries(ACTS.map(a => [a, () => ['top', ...PANEL[a]].map(c => CARD[c]()).join('')]));
+
+/* Valeurs qui bougent : mises à jour sans reconstruire le contenu */
+function live() {
+  const tr = TRACKS[S.track];
+  const set = (k, v) => $$(`[data-live="${k}"]`).forEach(e => { if (e.textContent !== v) e.textContent = v; });
+  const width = (k, v) => $$(`[data-live="${k}"]`).forEach(e => { e.style.width = (v * 100).toFixed(1) + '%'; });
+  for (const el of [island, macIsland]) {
+    el.style.setProperty('--a', tr.c[0]); el.style.setProperty('--b', tr.c[1]);
+    el.style.setProperty('--c', tr.c[2]); el.style.setProperty('--acc', tr.acc);
+  }
+  set('title', tr.title); set('artist', tr.artist);
+  set('pos', fmt(S.pos)); set('rem', '-' + fmt(tr.dur - S.pos)); width('bar', S.pos / tr.dur);
+  set('timer', fmt(Math.ceil(S.timer)));
+  $$('[data-ring]').forEach(c => { c.style.strokeDashoffset = (2 * Math.PI * c.dataset.ring * (1 - S.timer / S.timerTotal)).toFixed(1); });
+  set('call', fmt(S.call));
+  set('dl', bytes(S.dl)); set('dlsub', `${bytes(S.dl)} · ${bytes(2.1)}/s`);
+  width('vol', S.volume); width('bri', S.bright); set('shelfn', String(S.shelf));
+  $$('[data-hud]').forEach(e => {
+    const html = e.dataset.hud === 'vol' ? speaker(S.volume) : sun(S.bright);
+    if (e.dataset.html !== html) { e.dataset.html = html; e.innerHTML = html; }
+  });
+  $$('[data-live="micdot"]').forEach(e => e.classList.toggle('off', S.muted));
+  const now = new Date(), hm = now.toLocaleTimeString(S.lang, { hour: 'numeric', minute: '2-digit' });
+  set('time', hm); set('date', now.toLocaleDateString(S.lang, { weekday: 'short', day: 'numeric', month: 'short' }) + ' ' + hm);
+  if (S.tint === 'artwork') applyTheme();
+}
+// Barres de lecture : la même somme de sinusoïdes que WaveformView dans l'app.
+const ENVELOPE = [.65, .9, 1, .85, .7];
+function waveFrame(ms) {
+  const tt = ms / 1000;
+  $$('.wave').forEach(w => [...w.children].forEach((b, i) => {
+    const v = (.55 + .3 * Math.sin(tt * (5.1 + i * .9) + i * 1.3) + .15 * Math.sin(tt * (2.3 + i * .4) + i * 2.1)) * ENVELOPE[i];
+    b.style.height = (S.playing && !reduced ? Math.min(Math.max(v, .18), 1) : .22) * 100 + '%';
+  }));
+  requestAnimationFrame(waveFrame);
+}
+requestAnimationFrame(waveFrame);
+
+function renderContent(animate) {
+  cCompact.innerHTML = COMPACT[S.activity]();
+  cExpanded.innerHTML = EXPANDED[S.activity]();
+  if (animate) for (const c of [cCompact, cExpanded]) { c.classList.remove('swap'); void c.offsetWidth; c.classList.add('swap'); }
+  live();
+  island.style.setProperty('--exp-h', cExpanded.offsetHeight + 'px');
+}
+
+/* ---------- État de l'île ---------- */
+function restState() {
+  if (S.force) return S.force;
+  switch (S.scene) {
+    case 'states': return S.demo;
+    case 'themes': return 'expanded';
+    case 'install': case 'maker': case 'settings': case 'mac': return 'idle';
+    default: return 'compact';
+  }
+}
+function render() {
+  const state = (S.hover || S.pinned || S.dragging || S.hold) ? 'expanded' : restState();
+  const was = island.dataset.state;
+  if (was !== state) {
+    island.classList.toggle('closing', was === 'expanded');
+    island.dataset.state = state;
+  }
+  const b = S.scene === 'states' && S.activity === 'music' ? 'timer' : S.activity === 'timer' ? 'music' : null;
+  if (b) {
+    if (bubble.dataset.b !== b) { bubble.dataset.b = b; bubble.innerHTML = b === 'music' ? '<span class="art sm round"></span>' : ring(23, 2.8); }
+    island.dataset.bubble = b;
+  } else delete island.dataset.bubble;
+  cExpanded.inert = state !== 'expanded';
+  island.setAttribute('aria-label', state === 'expanded' ? t('islandClose') : t('islandOpen'));
+  island.setAttribute('aria-expanded', state === 'expanded');
+}
+function setActivity(a) {
+  if (S.activity === a) return;
+  stopShelfDemo(); S.activity = a; renderContent(true); syncPickers(); render();
+  if (a === 'shelf') shelfDemo();
+}
+
+function themeOn(el, material, tint) {
+  el.dataset.material = material;
+  let cols = TINTS[tint];
+  if (cols === 'artwork') cols = [...TRACKS[S.track].c].reverse();
+  if (cols) el.style.setProperty('--tint-grad', `linear-gradient(135deg, ${cols.join(', ')})`);
+  el.style.setProperty('--tint-o', cols ? TINT_STRENGTH[material] : 0);
+}
+function applyTheme() { themeOn(island, S.material, S.tint); }
+
+/* ---------- Commandes de la page ---------- */
+function syncPickers() {
+  $$('#statePicker button').forEach(b => b.setAttribute('aria-pressed', b.dataset.state === S.demo));
+  $$('#actPicker button').forEach(b => b.setAttribute('aria-pressed', b.dataset.a === S.activity));
+  $$('#matPicker button').forEach(b => b.setAttribute('aria-pressed', b.dataset.mat === S.material));
+  $$('#swatches button').forEach(b => b.setAttribute('aria-pressed', b.dataset.tint === S.tint));
+  $('#stateCaption').textContent = t('cap' + S.demo[0].toUpperCase() + S.demo.slice(1));
+  $('#actCaption').textContent = t('d' + S.activity[0].toUpperCase() + S.activity.slice(1));
+  $('#tintName').textContent = ' : ' + T[S.lang].tints[S.tint];
+}
+function buildPickers() {
+  $('#actPicker').innerHTML = ACTS.map(a => `<button type="button" data-a="${a}" aria-pressed="false">${t(a)}</button>`).join('');
+  $('#swatches').innerHTML = Object.keys(TINTS).map(k => {
+    const c = TINTS[k];
+    const g = !c ? '#000' : c === 'artwork' ? 'conic-gradient(#f7b267, #e85d75, #7b3fa0, #2f6bff, #2dd4a7, #f7b267)' : `linear-gradient(135deg, ${c.join(', ')})`;
+    const ring = !c ? ';box-shadow:0 0 0 2px #000, 0 0 0 3.5px rgba(255,255,255,.3)' : '';
+    return `<button type="button" data-tint="${k}" aria-pressed="false" aria-label="${T[S.lang].tints[k]}" title="${T[S.lang].tints[k]}" style="--g:${g}${S.tint !== k ? ring : ''}"></button>`;
+  }).join('');
+}
+function setLang(l) {
+  S.lang = l; document.documentElement.lang = l;
+  $$('[data-t]').forEach(e => { e.textContent = t(e.dataset.t); });
+  $$('[data-t-alt]').forEach(e => { e.alt = t(e.dataset.tAlt); });
+  const b = $('#lang'); b.textContent = l === 'en' ? 'FR' : 'EN'; b.setAttribute('aria-label', t('otherLang'));
+  buildPickers(); renderContent(false); syncPickers(); render(); tickClock();
+  if (macStep) { const now = macStep; macStep = null; macGo(now); }
+  try { localStorage.setItem('ni-lang', l); } catch (e) {}
+}
+function tickClock() {
+  const d = new Date();
+  $('#clock').textContent = d.toLocaleDateString(S.lang, { weekday: 'short', day: 'numeric', month: 'short' }) + '  ' + d.toLocaleTimeString(S.lang, { hour: 'numeric', minute: '2-digit' });
+}
+
+$('#lang').addEventListener('click', () => setLang(S.lang === 'en' ? 'fr' : 'en'));
+$('#statePicker').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  S.demo = b.dataset.state; S.pinned = false; S.hover = false; if (S.activity !== 'music') setActivity('music');
+  syncPickers(); render();
+});
+$('#actPicker').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  S.picked = true; if (b.dataset.a === 'shelf' && S.activity === 'shelf') shelfDemo(); else setActivity(b.dataset.a);
+  S.pinned = !PILL_ONLY.includes(S.activity); S.hover = false; render();
+});
+$('#matPicker').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  S.material = b.dataset.mat; applyTheme(); syncPickers();
+});
+$('#swatches').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  S.tint = b.dataset.tint; buildPickers(); applyTheme(); syncPickers();
+});
+
+/* ---------- L'île elle-même : survol, clic, commandes ---------- */
+function skip(dir) { S.track = (S.track + dir + TRACKS.length) % TRACKS.length; S.pos = 0; S.playing = true; }
+const ACTIONS = {
+  toggle() { S.playing = !S.playing; }, next() { skip(1); }, prev() { S.pos > 4 ? S.pos = 0 : skip(-1); },
+  timer() { S.timerOn = !S.timerOn; }, mute() { S.muted = !S.muted; }, awake() { S.awake = !S.awake; }, noop() {},
+  tstart(min) { S.timerTotal = S.timer = min * 60; S.timerOn = true; S.picked = true; setActivity('timer'); },
+  tstop() { S.picked = true; setActivity('music'); },
+  clearShelf() { S.shelf = 0; },
+  nextNotif() { S.notif = (S.notif + 1) % t('notifs').length; },
+  airdrop() { // dans l'app : ouvre l'envoi AirDrop de macOS avec les fichiers de l'étagère
+    const id = ++S.adId, win = $('#airdrop'), status = $('#airdropStatus');
+    status.textContent = t('adSending'); win.classList.remove('sent'); win.classList.add('on');
+    setTimeout(() => { if (id === S.adId) { status.textContent = t('adSent'); win.classList.add('sent'); } }, 1500);
+    setTimeout(() => { if (id === S.adId) win.classList.remove('on'); }, 3600);
+  }
+};
+island.addEventListener('click', e => {
+  const ctl = e.target.closest('[data-act]');
+  if (ctl) {
+    ACTIONS[ctl.dataset.act](ctl.dataset.arg); renderContent(false);
+    const again = $(`[data-act="${ctl.dataset.act}"]`, island); if (again && document.activeElement === document.body) again.focus({ preventScroll: true });
+    return;
+  }
+  const open = island.dataset.state === 'expanded';
+  S.pinned = !open; if (open) S.hover = false;
+  if (open && restState() === 'expanded') { S.demo = 'compact'; syncPickers(); }
+  render();
+});
+island.addEventListener('input', e => { if (e.target.dataset.act === 'vol') { S.volume = e.target.value / 100; live(); } });
+island.addEventListener('keydown', e => {
+  if (e.target !== island || (e.key !== 'Enter' && e.key !== ' ')) return;
+  e.preventDefault(); island.click();
+});
+if (matchMedia('(hover: hover)').matches) {
+  island.addEventListener('pointerenter', () => { S.hover = true; render(); });
+  island.addEventListener('pointerleave', () => { S.hover = false; render(); });
+}
+
+/* ---------- Démonstration : un fichier glissé vers l'encoche, puis envoyé par AirDrop ---------- */
+const cursor = $('#cursor');
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+function cursorTo(x, y, ms) { cursor.style.setProperty('--d', ms + 'ms'); cursor.style.transform = `translate(${x - 3}px, ${y - 2}px)`; }
+function stopShelfDemo() {
+  S.demoId++; S.dragging = S.hold = false; cursor.className = 'cursor';
+  S.adId++; $('#airdrop').classList.remove('on');
+}
+async function shelfDemo() {
+  stopShelfDemo();
+  const id = S.demoId, alive = () => id === S.demoId;
+  if (reduced) { S.shelf = 1; renderContent(false); return; }
+  // Le glisser commence : l'île s'ouvre d'elle-même sur une étagère vide.
+  S.shelf = 0; S.dragging = true; renderContent(false); render();
+  const stage = $('.stage').getBoundingClientRect();
+  cursorTo(stage.width / 2 - Math.min(stage.width * .38, 330), stage.height - 60, 0);
+  void cursor.offsetWidth; cursor.className = 'cursor on drag';
+  await sleep(700); if (!alive()) return;
+  let r = $('.shelf', island).getBoundingClientRect();
+  cursorTo(r.left + r.width * .16, r.top + r.height * .3, 900);
+  await sleep(780); if (!alive()) return;
+  $('.shelf', island).classList.add('target');
+  await sleep(600); if (!alive()) return;
+  // Dépôt : le fichier est sur l'étagère.
+  S.shelf = 1; S.dragging = false; S.hold = true; S.fresh = true; cursor.classList.remove('drag');
+  renderContent(false); render(); S.fresh = false;
+  await sleep(700); if (!alive()) return;
+  r = $('[data-act="airdrop"]', island).getBoundingClientRect();
+  cursorTo(r.left + r.width / 2, r.top + r.height / 2, 650);
+  await sleep(800); if (!alive()) return;
+  cursor.classList.add('click'); ACTIONS.airdrop();
+  await sleep(180); cursor.classList.remove('click');
+  await sleep(3400); if (!alive()) return;
+  cursor.classList.remove('on'); S.hold = false; render();
+}
+
+/* ---------- Défilement : chaque section règle l'île ---------- */
+const scenes = $$('[data-scene]');
+let queued = false;
+function spy() {
+  queued = false;
+  const stageH = $('.stage').offsetHeight;
+  const probe = stageH + (innerHeight - stageH) * .45;
+  let found = scenes[0];
+  for (const s of scenes) if (s.getBoundingClientRect().top <= probe) found = s;
+  const scene = found.dataset.scene;
+  if (scene === S.scene) return;
+  S.scene = scene; S.pinned = false; S.force = null;
+  if (scene !== 'activities' && S.activity !== 'music') setActivity('music');
+  render();
+}
+addEventListener('scroll', () => { if (!queued) { queued = true; requestAnimationFrame(() => { spy(); macFrame(); shotsFrame(); }); } }, { passive: true });
+addEventListener('resize', () => { island.style.setProperty('--exp-h', cExpanded.offsetHeight + 'px'); spy(); macFrame(); shotsFrame(); });
+
+/* ---------- Le MacBook : position, rotation et ouverture réglées par le défilement ---------- */
+const macSec = $('#mac-demo'), macEl = $('#mac'), lidEl = $('#lid'), macScreen = $('#macScreen'), macCap = $('#macCap');
+const clamp01 = v => Math.min(Math.max(v, 0), 1);
+const ease = (v, a, b) => { const x = clamp01((v - a) / (b - a)); return x * x * (3 - 2 * x); };
+const mix = (a, b, k) => a + (b - a) * k;
+const MAC_STEPS = ['music', 'call', 'shelf', 'notif', 'theme'];
+// Clavier : largeur de chaque touche en unités (1 = une touche de lettre), rangée par rangée.
+const KEY_ROWS = [
+  [1.5, ...Array(12).fill(1), 'id'],
+  [...Array(13).fill(1), 1.6],
+  [1.6, ...Array(13).fill(1)],
+  [1.9, ...Array(11).fill(1), 1.9],
+  [2.45, ...Array(10).fill(1), 2.45],
+  [1, 1, 1, 1.3, 5.6, 1.3, 1, 'arrows']
+];
+$('#macKeys').innerHTML = KEY_ROWS.map(row => '<div>' + row.map(w =>
+  w === 'arrows' ? '<span class="arrows"><i></i><i></i><i></i><i></i></span>'
+    : w === 'id' ? '<i class="id"></i>' : `<i style="--w:${w}"></i>`).join('') + '</div>').join('');
+let macStep = null, macTimers = [];
+
+// Construit l'île du Mac avec un état de démonstration, sans toucher à celui de l'île de la page.
+function macSet(activity, state, over = {}) {
+  const keep = {}, tmp = { activity, ...over };
+  for (const k in tmp) { keep[k] = S[k]; S[k] = tmp[k]; }
+  macCompact.innerHTML = COMPACT[activity](); macExpanded.innerHTML = EXPANDED[activity]();
+  Object.assign(S, keep);
+  macIsland.classList.toggle('closing', macIsland.dataset.state === 'expanded' && state !== 'expanded');
+  macIsland.dataset.state = state;
+  live();
+  macIsland.style.setProperty('--exp-h', macExpanded.offsetHeight + 'px');
+}
+const MAC_PLAY = {
+  intro() { macSet('music', 'idle'); },
+  outro() { macSet('music', 'idle'); },
+  music(later) { macSet('music', 'compact'); later(1100, () => macSet('music', 'expanded')); },
+  call(later) { macSet('call', 'compact'); later(1400, () => macSet('call', 'expanded')); },
+  shelf(later) {
+    macSet('shelf', 'expanded', { shelf: 0 });
+    later(1500, () => $('.shelf', macIsland).classList.add('target'));
+    later(1950, () => macSet('shelf', 'expanded', { shelf: 1, fresh: true }));
+    later(4200, () => macSet('shelf', 'compact', { shelf: 1 }));
+  },
+  notif(later) { macSet('notif', 'compact'); later(1300, () => macSet('notif', 'expanded')); },
+  theme(later) {
+    macSet('music', 'expanded'); themeOn(macIsland, 'frost', 'none');
+    later(1700, () => themeOn(macIsland, 'liquid', 'none'));
+    later(3400, () => themeOn(macIsland, 'matte', 'sunset'));
+  }
+};
+function macGo(step) {
+  if (step === macStep) return;
+  macStep = step; macTimers.forEach(clearTimeout); macTimers = [];
+  themeOn(macIsland, 'matte', 'none');
+  macScreen.dataset.step = step;
+  MAC_PLAY[step]((ms, fn) => macTimers.push(setTimeout(fn, reduced ? 0 : ms)));
+  macCap.classList.add('out');
+  macTimers.push(setTimeout(macCaption, 200));
+}
+function macCaption() {
+  const [title, text] = t('macCaps')[macStep || 'intro'];
+  $('h2', macCap).textContent = title; $('p', macCap).textContent = text; macCap.classList.remove('out');
+}
+function macFrame() {
+  const vw = innerWidth, vh = innerHeight, rect = macSec.getBoundingClientRect();
+  // Le bandeau du haut ne s'efface qu'une fois le Mac bien entré dans l'écran, et revient quand il en sort.
+  document.body.classList.toggle('mac-on', rect.top < vh * .3 && rect.bottom > vh * .98);
+  if (rect.bottom < -vh || rect.top > vh * 2) return;
+  // 0 quand la section arrive par le bas, 1 quand elle se décroche en bas.
+  const prog = reduced ? .5 : clamp01((vh * .7 - rect.top) / (rect.height - vh * .3));
+  // Aller : il monte, tourne, s'ouvre, puis gros plan. Retour, à la fin : il recule, se referme et repart.
+  const back = ease(prog, .85, .9), shut = ease(prog, .89, .96), leave = ease(prog, .95, 1);
+  const rise = ease(prog, 0, .08), turn = ease(prog, 0, .2);
+  const open = ease(prog, .09, .22) * (1 - shut), zoom = ease(prog, .19, .27) * (1 - back);
+  const k = Math.min(vw * .8, 1040, vh * 1.05) / 1308;
+  // Gros plan final : tout l'écran sur un grand écran, la zone de l'encoche sur un téléphone.
+  const fit = vw >= 760 ? vw * .97 / (1308 * k) : vw * .96 / (620 * k);
+  const z = Math.max(1, Math.min(fit, vh * .62 / (430 * k)));
+  const scale = k * mix(.82, 1, open) * mix(1, z, zoom);
+  const hinge = mix(mix(vh * 1.2, vh * .6, rise), vh * .07 + 836 * k * z, zoom) + leave * vh * .75;
+  const rx = mix(mix(-36, -13, open), 0, zoom), ry = mix(-62, 0, turn) + 58 * shut;
+  macEl.style.transform = `translate3d(0, ${(hinge - 836).toFixed(1)}px, 0) scale(${scale.toFixed(4)}) rotateX(${rx.toFixed(2)}deg) rotateY(${ry.toFixed(2)}deg)`;
+  lidEl.style.transform = `rotateX(${mix(mix(-89.6, 7, open), 0, zoom).toFixed(2)}deg)`;
+  // L'écran s'allume à l'ouverture et s'éteint juste avant de se rabattre.
+  $('#macOff').style.opacity = Math.max(1 - ease(prog, .14, .2), ease(prog, .88, .92));
+  // La lumière balaie le capot puis la vitre pendant que le Mac tourne, et revient à la fermeture.
+  macEl.style.setProperty('--sh', (mix(12, 125, ease(prog, .01, .25)) - 85 * shut).toFixed(1) + '%');
+  macEl.style.setProperty('--gl', (1 - .8 * zoom).toFixed(2));
+  const first = .28, each = (.84 - first) / MAC_STEPS.length, n = Math.floor((prog - first) / each);
+  macGo(prog < first ? 'intro' : prog >= .84 ? 'outro' : MAC_STEPS[Math.min(Math.max(n, 0), MAC_STEPS.length - 1)]);
+}
+// Captures des réglages : chacune pivote vers l'intérieur puis se met à plat en entrant dans l'écran.
+function shotsFrame() {
+  if (reduced) return;
+  $$('#shots img').forEach((img, i) => {
+    const r = img.getBoundingClientRect(), q = ease(innerHeight - r.top, 0, innerHeight * .45);
+    img.style.transform = `translateY(${((1 - q) * 50).toFixed(1)}px) rotateY(${((1 - q) * (i ? -18 : 18)).toFixed(1)}deg) scale(${mix(.92, 1, q).toFixed(3)})`;
+    img.style.opacity = mix(.25, 1, q).toFixed(2);
+  });
+}
+
+/* ---------- Horloges ---------- */
+setInterval(() => {
+  const tr = TRACKS[S.track];
+  if (S.playing) { S.pos += .25; if (S.pos >= tr.dur) skip(1); }
+  if (S.timerOn) { S.timer -= .25; if (S.timer <= 0) S.timer = S.timerTotal; }
+  S.dl = S.dl > 48 ? 0 : S.dl + .52; S.call += .25;
+  // Comme des appuis répétés sur les touches : le niveau monte puis redescend par crans de 1/16.
+  const k = Math.floor(Date.now() / 250) % 32, lvl = (k < 16 ? k : 32 - k) / 16;
+  if (S.activity === 'volume') S.volume = lvl;
+  if (S.activity === 'brightness') S.bright = lvl;
+  live();
+}, 250);
+setInterval(tickClock, 15000);
+setInterval(() => { // un nouveau message arrive toutes les quelques secondes
+  if (reduced || S.activity !== 'notif' || document.hidden) return;
+  ACTIONS.nextNotif(); renderContent(true);
+}, 3600);
+setInterval(() => { // tour d'horizon tant que le visiteur n'a rien choisi
+  if (reduced || S.scene !== 'activities' || S.picked || S.hover || S.pinned || S.dragging || S.hold || document.hidden) return;
+  setActivity(ACTS[(ACTS.indexOf(S.activity) + 1) % ACTS.length]);
+}, 3200);
+
+/* ---------- Démarrage ---------- */
+let lang = 'en';
+try { lang = localStorage.getItem('ni-lang') || ((navigator.language || '').toLowerCase().startsWith('fr') ? 'fr' : 'en'); } catch (e) {}
+S.force = 'idle';
+setLang(lang === 'fr' ? 'fr' : 'en');
+applyTheme();
+macFrame(); shotsFrame();
+spy();
+if (reduced || scrollY > 40) { S.force = null; render(); }
+else { // un seul moment orchestré : l'encoche se réveille, s'ouvre, puis se range
+  const step = (ms, state) => setTimeout(() => { if (S.scene === 'hero' && S.force !== null) { S.force = state; render(); } }, ms);
+  step(700, 'compact'); step(1700, 'expanded'); step(4300, null);
+  setTimeout(() => { S.force = null; render(); }, 4400);
+}
+})();
+</script>
+</body>
+</html>
