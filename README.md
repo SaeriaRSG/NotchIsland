@@ -124,6 +124,12 @@ Notch Island has no account, no analytics and no tracking. It reaches the intern
 - Built for MacBooks with a notch. It also runs on other Macs and external displays, where the island stays hidden until there's something to show.
 - Liquid Glass needs macOS 26. Earlier versions get a close imitation.
 
+## A word from the maker
+
+I'm a small vibe coder. I believe AI is finally letting creative people turn their ideas into real things, and Notch Island is one of mine.
+
+But AI and tokens aren't free. The app is, and it will stay that way, which is exactly why I ask one thing in return: please don't take this project and resell it. A lot of my time, and a lot of tokens, went into it.
+
 ## Support
 
 Notch Island is free and will stay free forever. If you'd like to support me with a tip or a coffee, I'd be very grateful.
