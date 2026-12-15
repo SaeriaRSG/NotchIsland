@@ -7,9 +7,9 @@
 **Your MacBook's notch, turned into a Dynamic Island.**
 
 Music, calls, timers, AirPods, downloads, notifications and more, right where the notch is.<br>
-Native, lightweight, and free.
+Native, lightweight, free, and the source code is right here.
 
-[**Download for macOS**](https://github.com/SaeriaRSG/NotchIsland/releases/latest/download/NotchIsland.dmg) · [All releases](https://github.com/SaeriaRSG/NotchIsland/releases) · [Support the project](#support)
+[**Download for macOS**](https://github.com/SaeriaRSG/NotchIsland/releases/latest/download/NotchIsland.dmg) · [All releases](https://github.com/SaeriaRSG/NotchIsland/releases) · [Website](https://saeriarsg.github.io/NotchIsland/) · [Support the project](#support)
 
 macOS 13 Ventura or later · Apple Silicon and Intel · English and French
 
@@ -118,6 +118,18 @@ Everything works out of the box. A few features ask for access the first time yo
 
 Notch Island has no account, no analytics and no tracking. It reaches the internet for three things only: checking GitHub for updates, fetching cover art from Spotify when Spotify is playing, and, if you enter a city, asking Open-Meteo for its weather.
 
+## Build it yourself
+
+The source code is in this repository: Swift and SwiftUI, Swift Package Manager, no external dependency. With the Xcode Command Line Tools installed:
+
+```bash
+git clone https://github.com/SaeriaRSG/NotchIsland.git
+cd NotchIsland
+bash build.sh --install
+```
+
+[BUILD.md](BUILD.md) has the details (in French) and a tour of the code. Read the [license](#license) first: personal and noncommercial use only.
+
 ## Requirements
 
 - macOS 13 Ventura or later.
@@ -140,4 +152,6 @@ Found a bug or have an idea? [Open an issue](https://github.com/SaeriaRSG/NotchI
 
 ## License
 
-Notch Island is free to use, but it is not open source. © 2026 SaeriaRSG. All rights reserved: please don't redistribute, modify or sell it.
+The source code of Notch Island is available under the [PolyForm Noncommercial License 1.0.0](LICENSE.md). You can read it, use it for yourself, modify it and share your changes, as long as it is not for commercial purposes. **Any commercial use is forbidden.**
+
+This is a source-available license, not an open source license as defined by the OSI. The Notch Island name and icon are not covered by it. © 2026 SaeriaRSG.

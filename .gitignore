@@ -1,0 +1,11 @@
+.build/
+build/
+.swiftpm/
+*.xcodeproj
+DerivedData/
+.DS_Store
+*.p12
+*.cer
+
+# Vidéos de promotion : trop lourdes pour Git
+promo/*.mp4

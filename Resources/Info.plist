@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>CFBundleDevelopmentRegion</key>
+	<string>en</string>
+	<key>CFBundleDisplayName</key>
+	<string>Notch Island</string>
+	<key>CFBundleExecutable</key>
+	<string>NotchIsland</string>
+	<key>CFBundleIconFile</key>
+	<string>AppIcon</string>
+	<key>CFBundleIdentifier</key>
+	<string>com.notchisland.app</string>
+	<key>CFBundleLocalizations</key>
+	<array>
+		<string>en</string>
+		<string>fr</string>
+	</array>
+	<key>CFBundleName</key>
+	<string>Notch Island</string>
+	<key>CFBundlePackageType</key>
+	<string>APPL</string>
+	<key>CFBundleShortVersionString</key>
+	<string>2.0.3</string>
+	<key>CFBundleVersion</key>
+	<string>8</string>
+	<key>LSMinimumSystemVersion</key>
+	<string>13.0</string>
+	<key>LSUIElement</key>
+	<true/>
+	<key>NSHumanReadableCopyright</key>
+	<string>© 2026 SaeriaRSG. PolyForm-Noncommercial-1.0.0</string>
+	<key>NIDonationURL</key>
+	<string>https://paypal.me/bryankawala</string>
+	<key>NIUpdateFeedURL</key>
+	<string>https://api.github.com/repos/SaeriaRSG/NotchIsland/releases/latest</string>
+	<key>NSAppleEventsUsageDescription</key>
+	<string>Notch Island controls Music and Spotify (play, pause, next track) and fetches the current artwork.</string>
+	<key>NSBluetoothAlwaysUsageDescription</key>
+	<string>Notch Island shows when your AirPods connect and their battery level.</string>
+	<key>NSCalendarsFullAccessUsageDescription</key>
+	<string>Notch Island shows your next meeting and a button to join it.</string>
+	<key>NSCalendarsUsageDescription</key>
+	<string>Notch Island shows your next meeting and a button to join it.</string>
+	<key>NSHighResolutionCapable</key>
+	<true/>
+	<key>NSRemindersFullAccessUsageDescription</key>
+	<string>Notch Island shows today's reminders and lets you tick them off.</string>
+	<key>NSRemindersUsageDescription</key>
+	<string>Notch Island shows today's reminders and lets you tick them off.</string>
+</dict>
+</plist>

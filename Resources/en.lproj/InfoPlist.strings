@@ -1,0 +1,7 @@
+/* macOS permission prompts, in English */
+"NSBluetoothAlwaysUsageDescription" = "Notch Island shows when your AirPods connect and their battery level.";
+"NSCalendarsFullAccessUsageDescription" = "Notch Island shows your next meeting and a button to join it.";
+"NSCalendarsUsageDescription" = "Notch Island shows your next meeting and a button to join it.";
+"NSAppleEventsUsageDescription" = "Notch Island controls Music and Spotify (play, pause, next track) and fetches the current artwork.";
+"NSRemindersUsageDescription" = "Notch Island shows today's reminders and lets you tick them off.";
+"NSRemindersFullAccessUsageDescription" = "Notch Island shows today's reminders and lets you tick them off.";
