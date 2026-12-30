@@ -25,7 +25,9 @@ final class OverlayPanel: NSPanel {
         collectionBehavior = behavior
     }
 
-    override var canBecomeKey: Bool { false }
+    /// Vrai seulement pendant une saisie dans la barre de recherche : le reste du temps l'île ne prend jamais le clavier.
+    var allowsKey = false
+    override var canBecomeKey: Bool { allowsKey }
     override var canBecomeMain: Bool { false }
 
     // Autorise le placement par-dessus la barre de menus / l'encoche.

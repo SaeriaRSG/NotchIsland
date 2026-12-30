@@ -273,13 +273,16 @@ struct SystemRow: View {
             ForEach(KeepAwakeController.durations, id: \.self) { minutes in
                 Button(KeepAwakeController.label(minutes: minutes)) { keepAwake.start(minutes: minutes) }
             }
+            Divider()
+            Toggle(L("Continuer capot fermé", "Keep running with the lid closed"),
+                   isOn: Binding(get: { keepAwake.lidClosed }, set: { keepAwake.setLidClosed($0) }))
             if keepAwake.isActive {
-                Divider()
                 Button(L("Laisser l'écran se mettre en veille", "Allow the display to sleep")) { keepAwake.stop() }
             }
         } label: {
             HStack(spacing: 4) {
-                Image(systemName: keepAwake.isActive ? "cup.and.saucer.fill" : "cup.and.saucer")
+                Image(systemName: keepAwake.lidClosed ? "laptopcomputer"
+                      : keepAwake.isActive ? "cup.and.saucer.fill" : "cup.and.saucer")
                 if keepAwake.isActive {
                     TimelineView(.periodic(from: .now, by: 15)) { context in
                         Text(KeepAwakeController.remaining(until: keepAwake.until, now: context.date))

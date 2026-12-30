@@ -298,6 +298,12 @@ struct SettingsView: View {
             .disabled(!settings.islandEnabled)
 
             Section(L("Outils", "Tools")) {
+                Toggle(L("Barre de recherche (apps et fichiers)", "Search bar (apps and files)"), isOn: $settings.showSearch)
+                if settings.showSearch {
+                    Text(L("En haut de l'île ouverte. Le raccourci clavier de l'île y place le curseur : tapez, ↑ ↓ pour choisir, Retour pour ouvrir, Échap pour fermer.", "At the top of the open island. The island's keyboard shortcut puts the cursor in it: type, ↑ ↓ to choose, Return to open, Esc to close."))
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                }
                 Toggle(L("Boutons du minuteur et du chronomètre", "Timer and stopwatch buttons"), isOn: $settings.showTimer)
                 Toggle(L("Étagère de fichiers (glisser des fichiers sur l'encoche)", "File shelf (drag files onto the notch)"), isOn: $settings.showShelf)
                 Toggle(L("Téléchargements en cours (Safari, Chrome, Firefox…)", "Downloads in progress (Safari, Chrome, Firefox…)"), isOn: $settings.showDownloads)
@@ -341,7 +347,7 @@ struct SettingsView: View {
                 Toggle(L("Alerte d'espace disque faible", "Low disk space alert"), isOn: $settings.showDiskAlert)
                 LabeledSlider(title: L("Seuil", "Threshold"), value: $settings.diskThreshold, range: 0.02...0.3) { "\(Int(($0 * 100).rounded())) %" }
                     .disabled(!settings.showDiskAlert)
-                Text(L("Les connexions d'AirPods, le déverrouillage, l'enregistrement d'écran et les alertes de batterie faible (20 % et 10 %) s'affichent toujours. Dans l'île ouverte : bouton « Rester éveillé » (l'écran ne se met plus en veille) et, pendant un appel, « Couper le micro » pour toutes les apps ; le micro est réactivé à la fin de l'appel.", "AirPods connections, unlocking, screen recording and low battery alerts (20% and 10%) are always shown. In the open island: a “Stay awake” button (the display no longer sleeps) and, during a call, “Mute mic” for every app; the mic is turned back on when the call ends."))
+                Text(L("Les connexions d'AirPods, le déverrouillage, l'enregistrement d'écran et les alertes de batterie faible (20 % et 10 %) s'affichent toujours. Dans l'île ouverte : bouton « Rester éveillé » (l'écran ne se met plus en veille ; son option « Continuer capot fermé » laisse le Mac tourner écran rabattu) et, pendant un appel, « Couper le micro » pour toutes les apps ; le micro est réactivé à la fin de l'appel.", "AirPods connections, unlocking, screen recording and low battery alerts (20% and 10%) are always shown. In the open island: a “Stay awake” button (the display no longer sleeps; its “Keep running with the lid closed” option keeps the Mac working with the lid shut) and, during a call, “Mute mic” for every app; the mic is turned back on when the call ends."))
                     .font(.callout)
                     .foregroundStyle(.secondary)
             }
@@ -415,6 +421,10 @@ struct SettingsView: View {
                     ForEach(AppLanguage.allCases) { language in Text(language.label).tag(language) }
                 }
                 Toggle(L("Afficher sur tous les écrans", "Show on all screens"), isOn: $settings.allScreens)
+                Toggle(L("Cacher l'île sur les écrans sans encoche", "Hide the island on screens without a notch"),
+                       isOn: $settings.hideWithoutNotch)
+                Text(L("Sur un téléviseur ou un moniteur, l'île reste hors de vue (jeu ou film en plein écran) et sort quand la souris vient se plaquer contre le haut de l'écran, au centre.", "On a TV or an external monitor, the island stays out of sight (full-screen game or film) and comes out when the pointer is pushed against the top of the screen, in the centre."))
+                    .font(.caption).foregroundStyle(.secondary)
                 Toggle(L("Lancer à l'ouverture de session", "Launch at login"), isOn: $launchAtLogin)
                     .onChange(of: launchAtLogin) { enabled in updateLoginItem(enabled) }
                 if let loginError {

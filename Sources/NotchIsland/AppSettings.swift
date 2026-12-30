@@ -210,6 +210,8 @@ final class AppSettings: ObservableObject {
     @Published var showDownloads: Bool { didSet { defaults.set(showDownloads, forKey: Keys.showDownloads) } }
     /// Historique du presse-papiers dans le panneau étendu (désactivé par défaut : contenu potentiellement sensible).
     @Published var showClipboard: Bool { didSet { defaults.set(showClipboard, forKey: Keys.showClipboard) } }
+    /// Barre de recherche (apps et fichiers) en haut du panneau étendu.
+    @Published var showSearch: Bool { didSet { defaults.set(showSearch, forKey: Keys.showSearch) } }
     /// Ville de la météo (vide = météo désactivée).
     @Published var weatherCity: String { didSet { defaults.set(weatherCity, forKey: Keys.weatherCity) } }
     /// Alerte quand la batterie atteint 100 % sur secteur.
@@ -224,6 +226,8 @@ final class AppSettings: ObservableObject {
     // MARK: Général
     @Published var language: AppLanguage { didSet { defaults.set(language.rawValue, forKey: Keys.language) } }
     @Published var allScreens: Bool { didSet { defaults.set(allScreens, forKey: Keys.allScreens) } }
+    /// Écran sans encoche (téléviseur, moniteur) : île cachée tant que la souris ne touche pas le haut de l'écran.
+    @Published var hideWithoutNotch: Bool { didSet { defaults.set(hideWithoutNotch, forKey: Keys.hideWithoutNotch) } }
     /// Recherche quotidienne des mises à jour au lancement.
     @Published var autoCheckUpdates: Bool { didSet { defaults.set(autoCheckUpdates, forKey: Keys.autoCheckUpdates) } }
     /// Raccourci clavier global pour ouvrir / fermer l'île.
@@ -263,6 +267,7 @@ final class AppSettings: ObservableObject {
         static let showBattery = "showBattery"
         static let showTimer = "showTimer"
         static let allScreens = "allScreens"
+        static let hideWithoutNotch = "hideWithoutNotch"
         static let language = "language"
         static let ignoredApps = "ignoredApps"
         static let showSystemHUD = "showSystemHUD"
@@ -301,6 +306,7 @@ final class AppSettings: ObservableObject {
         static let showReminders = "showReminders"
         static let showDownloads = "showDownloads"
         static let showClipboard = "showClipboard"
+        static let showSearch = "showSearch"
         static let weatherCity = "weatherCity"
         static let showFullCharge = "showFullCharge"
     }
@@ -334,6 +340,7 @@ final class AppSettings: ObservableObject {
             Keys.showBattery: true,
             Keys.showTimer: true,
             Keys.allScreens: false,
+            Keys.hideWithoutNotch: true,
             Keys.language: AppLanguage.system.rawValue,
             Keys.showSystemHUD: true,
             Keys.showCalendar: true,
@@ -361,6 +368,7 @@ final class AppSettings: ObservableObject {
             Keys.showReminders: false,
             Keys.showDownloads: true,
             Keys.showClipboard: false,
+            Keys.showSearch: true,
             Keys.weatherCity: "",
             Keys.showFullCharge: true,
         ])
@@ -392,6 +400,7 @@ final class AppSettings: ObservableObject {
         showBattery = defaults.bool(forKey: Keys.showBattery)
         showTimer = defaults.bool(forKey: Keys.showTimer)
         allScreens = defaults.bool(forKey: Keys.allScreens)
+        hideWithoutNotch = defaults.bool(forKey: Keys.hideWithoutNotch)
         language = AppLanguage(rawValue: defaults.string(forKey: Keys.language) ?? "") ?? .system
         ignoredApps = defaults.stringArray(forKey: Keys.ignoredApps) ?? []
         showSystemHUD = defaults.bool(forKey: Keys.showSystemHUD)
@@ -402,6 +411,7 @@ final class AppSettings: ObservableObject {
         showReminders = defaults.bool(forKey: Keys.showReminders)
         showDownloads = defaults.bool(forKey: Keys.showDownloads)
         showClipboard = defaults.bool(forKey: Keys.showClipboard)
+        showSearch = defaults.bool(forKey: Keys.showSearch)
         weatherCity = defaults.string(forKey: Keys.weatherCity) ?? ""
         showFullCharge = defaults.bool(forKey: Keys.showFullCharge)
         showNotifications = defaults.bool(forKey: Keys.showNotifications)

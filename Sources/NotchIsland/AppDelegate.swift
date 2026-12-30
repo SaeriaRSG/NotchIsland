@@ -30,6 +30,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var hotKey: GlobalHotKey?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        KeepAwakeController.shared.restoreLidAfterCrash()
         media.start()
         MediaVisibilityMonitor.shared.start(media: media)
         privacy.start()
@@ -305,8 +306,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             item.tag = minutes
             submenu.addItem(item)
         }
+        submenu.addItem(.separator())
+        let lid = NSMenuItem(title: L("Continuer capot fermé", "Keep running with the lid closed"),
+                             action: #selector(toggleLidClosed), keyEquivalent: "")
+        lid.target = self
+        lid.state = awake.lidClosed ? .on : .off
+        submenu.addItem(lid)
         if awake.isActive {
-            submenu.addItem(.separator())
             let stop = NSMenuItem(title: L("Arrêter", "Stop"), action: #selector(stopAwake), keyEquivalent: "")
             stop.target = self
             submenu.addItem(stop)
@@ -322,6 +328,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if let raw = sender.representedObject as? String, let tint = ThemeTint(rawValue: raw) { settings.themeTint = tint }
     }
     @objc private func pickAwake(_ sender: NSMenuItem) { KeepAwakeController.shared.start(minutes: sender.tag) }
+    @objc private func toggleLidClosed() {
+        KeepAwakeController.shared.setLidClosed(!KeepAwakeController.shared.lidClosed)
+    }
     @objc private func stopAwake() { KeepAwakeController.shared.stop() }
 
     @objc private func toggleGradient() { settings.gradientEnabled.toggle() }

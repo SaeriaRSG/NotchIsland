@@ -56,11 +56,15 @@ final class IslandModel: ObservableObject {
     let keepAwake = KeepAwakeController.shared
     let micMute = MicMuteController.shared
     let mediaVisibility = MediaVisibilityMonitor.shared
+    let search = SearchModel()
 
     @Published private(set) var isExpanded = false
     @Published private(set) var isHovering = false
     /// Ouverte au clavier : reste ouverte même si la souris n'est pas dessus.
     @Published private(set) var isPinned = false
+    /// Écran sans encoche : l'île est sortie parce que la souris a touché le haut de l'écran.
+    @Published private(set) var edgeRevealed = false
+    private var edgeLeaveStart: Date?
     @Published private(set) var chargingFlash = false
     @Published private(set) var timerDoneFlash = false
     @Published private(set) var hudFlash: HUDEvent?
@@ -114,10 +118,11 @@ final class IslandModel: ObservableObject {
                              metrics.objectWillChange, airpods.objectWillChange,
                              downloads.objectWillChange, weather.objectWillChange, clipboard.objectWillChange,
                              health.objectWillChange, keepAwake.objectWillChange, micMute.objectWillChange,
-                             mediaVisibility.objectWillChange)
+                             mediaVisibility.objectWillChange, search.objectWillChange)
             .receive(on: RunLoop.main)
             .sink { [weak self] _ in self?.objectWillChange.send() }
             .store(in: &cancellables)
+        search.onClose = { [weak self] in self?.collapse() }
         status.$unlockEvent
             .compactMap { $0 }
             .receive(on: RunLoop.main)
@@ -302,6 +307,13 @@ final class IslandModel: ObservableObject {
     var showsReminderCard: Bool { settings.showReminders && !calendar.dueReminders.isEmpty }
     var showsClipboardRow: Bool { settings.showClipboard && !clipboard.items.isEmpty }
     var showsNotificationCard: Bool { settings.showNotifications && recentNotification != nil }
+    var showsSearchBar: Bool { settings.showSearch }
+    /// Recherche en cours : le panneau ne garde que la barre et ses résultats, l'île se resserre autour.
+    var searchMode: Bool { showsSearchBar && search.isActive && !search.trimmedQuery.isEmpty }
+    /// Hauteur de la liste des résultats (ou de la ligne « Aucun résultat »).
+    var searchResultsHeight: CGFloat {
+        search.results.isEmpty ? Self.searchEmptyHeight : CGFloat(search.results.count) * Self.searchRowHeight
+    }
     /// Ligne système : empêcher la veille, couper le micro, chaleur, disque.
     var showsSystemRow: Bool { true }
 
@@ -319,6 +331,9 @@ final class IslandModel: ObservableObject {
     static let clipboardRowHeight: CGFloat = 26
     static let notificationCardHeight: CGFloat = 52
     static let systemRowHeight: CGFloat = 26
+    static let searchBarHeight: CGFloat = 28
+    static let searchRowHeight: CGFloat = 36
+    static let searchEmptyHeight: CGFloat = 30
     static let spacing: CGFloat = 10
     static let bottomPadding: CGFloat = 14
 
@@ -340,6 +355,10 @@ final class IslandModel: ObservableObject {
             let width = max(CGFloat(settings.expandedWidth), geometry.notchWidth + 160)
             var height = geometry.notchHeight + Self.bottomPadding
             let s = Self.spacing
+            if searchMode {
+                return CGSize(width: width + ears, height: height + Self.searchBarHeight + s + searchResultsHeight + s)
+            }
+            if showsSearchBar { height += Self.searchBarHeight + s }
             if showsAirPodsCard { height += Self.airpodsCardHeight + s }
             if showsCallCard { height += Self.callCardHeight + s }
             if showsMeetingCard { height += Self.meetingCardHeight + s }
@@ -379,7 +398,7 @@ final class IslandModel: ObservableObject {
             + Self.callCardHeight + s + Self.mediaPanelHeight + s + Self.timerCardHeight + s
             + Self.toolbarHeight + s + Self.privacyRowHeight + s
             + Self.downloadCardHeight + s + Self.reminderCardHeight + s + Self.clipboardRowHeight + s
-            + Self.notificationCardHeight + s + Self.systemRowHeight + s
+            + Self.notificationCardHeight + s + Self.systemRowHeight + s + Self.searchBarHeight + s
         return CGSize(width: max(max(expanded.width, compactWithBubble), 600) + 60, height: tallest)
     }
 
@@ -402,6 +421,40 @@ final class IslandModel: ObservableObject {
         return rects
     }
 
+    // MARK: Écran sans encoche : île cachée jusqu'au bord
+
+    /// Sur un écran sans encoche, l'île reste hors de vue (jeu ou film en plein écran sur un téléviseur)
+    /// tant que la souris ne vient pas se plaquer contre le haut de l'écran, là où serait l'encoche.
+    var hidesUntilEdge: Bool { !geometry.hasNotch && settings.hideWithoutNotch }
+
+    /// Île rangée hors de l'écran. Le volume et la luminosité restent visibles : on vient d'appuyer sur une touche.
+    var isTuckedAway: Bool { hidesUntilEdge && !edgeRevealed && !isExpanded && hudFlash == nil }
+
+    /// Bande du haut de l'écran qui fait sortir l'île, centrée comme une encoche.
+    static func revealZone(screenFrame frame: CGRect) -> CGRect {
+        CGRect(x: frame.midX - 110, y: frame.maxY - 2, width: 220, height: 4)
+    }
+
+    /// `touching` : souris contre le bord ; `inside` : souris sur l'île déjà sortie.
+    func handleEdge(touching: Bool, inside: Bool, now: Date = Date()) {
+        guard hidesUntilEdge else {
+            if edgeRevealed { edgeRevealed = false }
+            edgeLeaveStart = nil
+            return
+        }
+        if touching || isExpanded || isPinned || (edgeRevealed && inside) {
+            edgeLeaveStart = nil
+            if !edgeRevealed { edgeRevealed = true }
+        } else if edgeRevealed {
+            // Petit délai avant de la ranger, pour ne pas la perdre en effleurant le bord.
+            if let start = edgeLeaveStart {
+                if now.timeIntervalSince(start) > 0.6 { edgeRevealed = false; edgeLeaveStart = nil }
+            } else {
+                edgeLeaveStart = now
+            }
+        }
+    }
+
     // MARK: Interaction
 
     func handleMouse(inside: Bool) {
@@ -421,7 +474,8 @@ final class IslandModel: ObservableObject {
         } else {
             hoverStart = nil
             if isHovering { isHovering = false }
-            if isExpanded && !isPinned {
+            // Tant que le curseur est dans la barre de recherche, quitter l'île ne la referme pas.
+            if isExpanded && !isPinned && !search.isActive {
                 if let start = leaveStart {
                     if now.timeIntervalSince(start) > 0.3 { collapse() }
                 } else {
@@ -499,10 +553,20 @@ final class IslandModel: ObservableObject {
         } else {
             expand()
             isPinned = true
+            // Ouverte au clavier : le curseur est déjà dans la barre, il n'y a plus qu'à taper.
+            beginSearch()
         }
     }
 
+    /// Place le curseur dans la barre de recherche (clic sur la barre ou raccourci clavier).
+    func beginSearch() {
+        guard showsSearchBar else { return }
+        expand()
+        search.begin()
+    }
+
     func collapse() {
+        search.end()
         guard isExpanded else { return }
         isExpanded = false
         isPinned = false

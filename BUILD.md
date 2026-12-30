@@ -26,12 +26,13 @@ App macOS native (Swift / SwiftUI, sans dépendance) qui fait disparaître l'enc
   - **Téléchargements** en cours (Safari, Chrome, Edge, Firefox…) : quantité reçue et débit, puis alerte « Terminé » qui montre le fichier dans le Finder.
   - **Batterie chargée** : alerte quand la batterie atteint 100 % sur secteur.
   - **Rappels du jour** : le plus urgent dans le panneau étendu, à cocher sans ouvrir Rappels.
+  - **Barre de recherche** (désactivable) : en haut de l'île ouverte, pour lancer une app ou ouvrir un fichier. Le raccourci clavier de l'île y place le curseur ; ↑ ↓ pour choisir, Retour pour ouvrir, Échap pour fermer. L'île se resserre autour des résultats et réagit à chaque frappe.
   - **Historique du presse-papiers** (désactivé par défaut) : les 5 derniers textes copiés, à recopier d'un clic ; gardé en mémoire seulement, mots de passe ignorés.
   - **Météo** de la ville choisie (Open-Meteo, sans compte ni localisation).
   - **Notifications** de Messages, Mail, Slack, WhatsApp, Teams… (ou de toutes les apps) : icône et expéditeur dans la pilule, message dans le panneau, aperçu optionnel. Nécessite l'Accès complet au disque (lecture de la base du Centre de notifications, format non officiel).
   - **Couper le micro** pendant un appel, pour toutes les apps (FaceTime, Teams, Zoom…) ; réactivé automatiquement à la fin de l'appel.
   - **Chaleur** : alerte quand le Mac passe en surchauffe. **Disque** : alerte sous un seuil d'espace libre (10 % par défaut).
-  - **Rester éveillé** : empêche la mise en veille de l'écran 15 min, 30 min, 1 h, 2 h ou indéfiniment, avec le temps restant dans l'île.
+  - **Rester éveillé** : empêche la mise en veille de l'écran 15 min, 30 min, 1 h, 2 h ou indéfiniment, avec le temps restant dans l'île. Option **Continuer capot fermé** : le Mac ne s'endort plus quand on rabat l'écran (téléchargements, calculs, musique), jusqu'à l'arrêt du mode ; attention à la chaleur dans un sac.
   - **Clic court** sur la pilule ou la bulle : ouvre l'app de l'activité (Spotify, Chrome, Teams…). **Appui long** : déploie l'île.
 - Agrandissement au **survol** (délai réglable), au clic ou au **raccourci clavier** global (⌥⌘N par défaut, modifiable), retour haptique sur trackpad.
 - **Sens des dégradés inversable** : noir vers les bords et transparent près de l'encoche (horizontal), ou transparent en haut et noir en bas (vertical). L'île noire continue de cacher l'encoche.
@@ -40,6 +41,7 @@ App macOS native (Swift / SwiftUI, sans dépendance) qui fait disparaître l'enc
 - Réglages en cinq onglets, un par sujet : Encoche (l'île, ses infos au repos, son ouverture, le raccourci), Fond (style et réglages du fond de la barre de menus), Thème (avec aperçu en direct), Widgets (ce que l'île affiche), Général. À l'installation, le fond est un dégradé vertical limité à la hauteur de la barre de menus, placé derrière les fenêtres.
 - Item dans la barre de menus : activer / désactiver le fond ou l'île, thème, rester éveillé, réglages, quitter.
 - Option multi-écrans (sur un écran externe, l'île au repos est invisible : pas de fausse encoche).
+- Écran sans encoche (téléviseur, moniteur) : l'île reste cachée, même pendant une lecture ou un téléchargement, pour ne pas recouvrir un jeu ou un film en plein écran. Elle sort quand la souris vient se plaquer contre le haut de l'écran, au centre, et se range en la quittant. Le volume et la luminosité s'affichent toujours. Réglage « Cacher l'île sur les écrans sans encoche » (onglet Général, activé par défaut).
 - Lancement à l'ouverture de session.
 - Interface en **français ou anglais** (langue du système par défaut, modifiable dans Réglages → Général).
 

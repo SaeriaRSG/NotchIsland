@@ -153,7 +153,11 @@ final class KeepAwakeController: NSObject, ObservableObject {
     /// Fin prévue (nil = indéfiniment).
     @Published private(set) var until: Date?
 
+    /// Mode « capot fermé » : le Mac continue de tourner écran rabattu.
+    @Published private(set) var lidClosed = false
+
     private var assertion: IOPMAssertionID = 0
+    private var lidAssertion: IOPMAssertionID = 0
     private var endTimer: Timer?
 
     static func label(minutes: Int) -> String {
@@ -163,6 +167,8 @@ final class KeepAwakeController: NSObject, ObservableObject {
     }
 
     func start(minutes: Int) {
+        // Le mode « capot fermé » survit à un changement de durée.
+        let keepLid = lidClosed
         stop()
         let reason = "Notch Island : empêcher la veille" as CFString
         guard IOPMAssertionCreateWithName(kIOPMAssertionTypePreventUserIdleDisplaySleep as CFString,
@@ -176,6 +182,7 @@ final class KeepAwakeController: NSObject, ObservableObject {
             RunLoop.main.add(t, forMode: .common)
             endTimer = t
         }
+        if keepLid { setLidClosed(true) }
     }
 
     func stop() {
@@ -185,6 +192,57 @@ final class KeepAwakeController: NSObject, ObservableObject {
         assertion = 0
         isActive = false
         until = nil
+        setLidClosed(false)
+    }
+
+    // MARK: Capot fermé
+
+    /// Active ou coupe le mode « capot fermé » : le Mac ne s'endort plus quand on rabat l'écran.
+    /// L'activer lance le maintien en éveil (indéfiniment) s'il ne tourne pas ; il s'arrête avec lui.
+    func setLidClosed(_ on: Bool) {
+        if on {
+            if !isActive { start(minutes: 0) }
+            guard isActive, !lidClosed, Self.setClamshellSleepDisabled(true) else { return }
+            // Écran éteint, seule une assertion « système » retient encore la veille d'inactivité.
+            let reason = "Notch Island : continuer capot fermé" as CFString
+            IOPMAssertionCreateWithName(kIOPMAssertionTypePreventUserIdleSystemSleep as CFString,
+                                        IOPMAssertionLevel(kIOPMAssertionLevelOn), reason, &lidAssertion)
+            lidClosed = true
+            UserDefaults.standard.set(true, forKey: Self.lidMarkerKey)
+        } else {
+            if lidAssertion != 0 { IOPMAssertionRelease(lidAssertion) }
+            lidAssertion = 0
+            if lidClosed { Self.setClamshellSleepDisabled(false) }
+            lidClosed = false
+            UserDefaults.standard.removeObject(forKey: Self.lidMarkerKey)
+        }
+    }
+
+    private static let lidMarkerKey = "lidClosedLeftOn"
+
+    /// Au lancement : si l'app a planté en laissant le mode actif, on rend au capot son rôle.
+    /// Sans ce témoin on ne touche à rien, pour ne pas défaire le réglage d'une autre app.
+    func restoreLidAfterCrash() {
+        guard UserDefaults.standard.bool(forKey: Self.lidMarkerKey) else { return }
+        Self.setClamshellSleepDisabled(false)
+        UserDefaults.standard.removeObject(forKey: Self.lidMarkerKey)
+    }
+
+    /// Demande au noyau (IOPMrootDomain, `kPMSetClamshellSleepState`) d'ignorer la fermeture du capot.
+    /// Sans droits administrateur ; le réglage est global et survit au processus, d'où la remise
+    /// à zéro au lancement et à la fermeture de l'app (`AppDelegate`).
+    @discardableResult
+    static func setClamshellSleepDisabled(_ disabled: Bool) -> Bool {
+        let service = IOServiceGetMatchingService(kIOMainPortDefault, IOServiceMatching("IOPMrootDomain"))
+        guard service != 0 else { return false }
+        defer { IOObjectRelease(service) }
+        var connection: io_connect_t = 0
+        guard IOServiceOpen(service, mach_task_self_, 0, &connection) == kIOReturnSuccess else { return false }
+        defer { IOServiceClose(connection) }
+        var input: [UInt64] = [disabled ? 1 : 0]
+        var outputCount: UInt32 = 0
+        let selector: UInt32 = 12   // kPMSetClamshellSleepState
+        return IOConnectCallMethod(connection, selector, &input, 1, nil, 0, nil, &outputCount, nil, nil) == kIOReturnSuccess
     }
 
     /// Temps restant affiché dans l'île (« ∞ » si indéfini).

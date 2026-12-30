@@ -34,6 +34,26 @@ struct ExpandedContent: View {
             }
             .frame(height: model.geometry.notchHeight)
 
+            if model.showsSearchBar {
+                SearchBar(model: model, search: model.search)
+                    .frame(height: IslandModel.searchBarHeight)
+            }
+            if model.searchMode {
+                SearchResultsList(search: model.search)
+                    .frame(height: model.searchResultsHeight, alignment: .top)
+                    .transition(.opacity)
+            } else {
+                cards.transition(.opacity)
+            }
+        }
+        .padding(.horizontal, 20)
+        .padding(.bottom, IslandModel.bottomPadding)
+    }
+
+    /// Les cartes du panneau, masquées pendant une recherche.
+    @ViewBuilder
+    private var cards: some View {
+        Group {
             if model.showsAirPodsCard, let info = model.airpodsFlash {
                 AirPodsCard(info: info)
                     .frame(height: IslandModel.airpodsCardHeight)
@@ -94,8 +114,6 @@ struct ExpandedContent: View {
                     .frame(height: IslandModel.privacyRowHeight)
             }
         }
-        .padding(.horizontal, 20)
-        .padding(.bottom, IslandModel.bottomPadding)
     }
 }
 

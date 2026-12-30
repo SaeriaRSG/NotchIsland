@@ -96,7 +96,7 @@ struct CompactContent: View {
                 .font(.system(size: 13, weight: .semibold))
                 .foregroundStyle(.orange)
         case .keepAwake?:
-            Image(systemName: "cup.and.saucer.fill")
+            Image(systemName: model.keepAwake.lidClosed ? "laptopcomputer" : "cup.and.saucer.fill")
                 .font(.system(size: 12, weight: .semibold))
                 .foregroundStyle(.yellow)
         case .charged?:
@@ -346,7 +346,7 @@ struct BubbleView: View {
                     .font(.system(size: d * 0.36, weight: .semibold))
                     .foregroundStyle(.orange)
             case .keepAwake:
-                Image(systemName: "cup.and.saucer.fill")
+                Image(systemName: model.keepAwake.lidClosed ? "laptopcomputer" : "cup.and.saucer.fill")
                     .font(.system(size: d * 0.36, weight: .semibold))
                     .foregroundStyle(.yellow)
             case .charged:

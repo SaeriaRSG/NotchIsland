@@ -47,6 +47,19 @@ final class ScreenController: NSObject {
             .sink { [weak self] _ in self?.layout() }
             .store(in: &cancellables)
 
+        // Barre de recherche : la fenêtre ne reçoit le clavier que le temps de la saisie.
+        model.search.$isActive
+            .removeDuplicates()
+            .sink { [weak self] active in self?.setKeyboardFocus(active) }
+            .store(in: &cancellables)
+        NotificationCenter.default.publisher(for: NSWindow.didResignKeyNotification, object: islandPanel)
+            .sink { [weak self] _ in
+                // Clic ailleurs ou autre app au premier plan : la recherche s'arrête et l'île se referme.
+                guard let self, self.model.search.isActive else { return }
+                self.model.collapse()
+            }
+            .store(in: &cancellables)
+
         let timer = Timer(timeInterval: 1.0 / 30.0, target: self, selector: #selector(mouseTick),
                           userInfo: nil, repeats: true)
         timer.tolerance = 0.01
@@ -101,9 +114,24 @@ final class ScreenController: NSObject {
                                         width: window.width, height: window.height),
                                  display: true)
             islandPanel.orderFrontRegardless()
+            if !settings.showSearch { model.search.end() }
         } else {
             islandPanel.orderOut(nil)
             model.collapse()
+        }
+    }
+
+    private func setKeyboardFocus(_ active: Bool) {
+        if active {
+            islandPanel.allowsKey = true
+            islandPanel.makeKeyAndOrderFront(nil)
+        } else {
+            islandPanel.allowsKey = false
+            guard islandPanel.isKeyWindow else { return }
+            // Une fenêtre ne rend le clavier à l'app précédente qu'en quittant l'écran : on la retire
+            // et on la remet dans le même tour de boucle, sans image intermédiaire.
+            islandPanel.orderOut(nil)
+            if settings.islandEnabled { islandPanel.orderFrontRegardless() }
         }
     }
 
@@ -112,7 +140,11 @@ final class ScreenController: NSObject {
         guard settings.islandEnabled else { return }
         detectFileDrag()
         let location = NSEvent.mouseLocation
-        let inside = model.hitRects(screenFrame: screen.frame).contains { $0.contains(location) }
+        // Écran sans encoche : île rangée tant que la souris ne touche pas le haut de l'écran.
+        let touching = model.hidesUntilEdge && IslandModel.revealZone(screenFrame: screen.frame).contains(location)
+        let onIsland = model.hitRects(screenFrame: screen.frame).contains { $0.contains(location) }
+        model.handleEdge(touching: touching, inside: onIsland)
+        let inside = onIsland && !model.isTuckedAway
         if islandPanel.ignoresMouseEvents == inside { islandPanel.ignoresMouseEvents = !inside }
         model.handleMouse(inside: inside)
     }

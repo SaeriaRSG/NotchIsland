@@ -57,10 +57,14 @@ struct IslandView: View {
 
     var body: some View {
         let state = model.state
-        let size = model.size(for: state)
+        let nominal = model.size(for: state)
+        // Chaque frappe dans la barre de recherche gonfle l'île un instant : seule la forme bouge, pas son contenu.
+        let bump = state == .expanded ? model.search.bump : 0
+        let size = CGSize(width: nominal.width + 10 * bump, height: nominal.height + 5 * bump)
         let shape = NotchShape(topRadius: model.earRadius, bottomRadius: bottomRadius(for: state))
         // Sur un écran sans encoche, l'île au repos est invisible (pas de fausse encoche).
         let hidden = state == .collapsed && !model.geometry.hasNotch && !model.isHovering
+        let tucked = model.isTuckedAway
 
         ZStack(alignment: .top) {
             // Pilule principale
@@ -103,12 +107,19 @@ struct IslandView: View {
                     .transition(.scale(scale: 0.2).combined(with: .opacity))
             }
         }
-        .opacity(hidden ? 0 : 1)
+        .opacity(hidden || tucked ? 0 : 1)
+        // Écran sans encoche : l'île glisse hors de l'écran par le haut tant qu'on ne vient pas la chercher.
+        .offset(y: tucked ? -size.height : 0)
+        .animation(.easeOut(duration: 0.22), value: tucked)
         // Léger rebond seulement à l'ouverture ; aucun dépassement en se repliant.
         .animation(state == .expanded ? spring : settle, value: state)
         .animation(settle, value: model.secondaryActivity)
         .animation(settle, value: model.primaryActivity)
         .animation(.easeInOut(duration: 0.2), value: hidden)
+        // Recherche : l'île épouse le nombre de résultats, et bat à chaque frappe.
+        .animation(spring, value: model.searchMode)
+        .animation(.spring(response: 0.34, dampingFraction: 0.72), value: model.search.results.count)
+        .animation(.spring(response: 0.24, dampingFraction: 0.5), value: model.search.bump)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         // Collée au bord de l'écran : on ignore la zone de l'encoche que macOS réserve en haut.
         .ignoresSafeArea()

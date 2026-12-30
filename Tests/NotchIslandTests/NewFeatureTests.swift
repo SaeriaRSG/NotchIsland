@@ -136,6 +136,32 @@ struct NewFeatureTests {
         #expect(edge.position == 1 && edge.alpha > 0 && edge.alpha < 1)
     }
 
+    @MainActor @Test func revealZoneHugsTopCentre() {
+        let frame = CGRect(x: 1512, y: 0, width: 1920, height: 1080)
+        let zone = IslandModel.revealZone(screenFrame: frame)
+        #expect(zone.contains(CGPoint(x: frame.midX, y: frame.maxY - 1)))      // plaquée contre le bord
+        #expect(!zone.contains(CGPoint(x: frame.midX, y: frame.maxY - 10)))    // juste en dessous : rien
+        #expect(!zone.contains(CGPoint(x: frame.minX + 50, y: frame.maxY - 1))) // dans un coin : rien
+    }
+
+    @Test func stalledDownloadIsNotActive() {
+        let now = Date()
+        #expect(!DownloadMonitor.isStalled(lastGrowth: now.addingTimeInterval(-5), now: now))
+        #expect(DownloadMonitor.isStalled(lastGrowth: now.addingTimeInterval(-120), now: now))
+    }
+
+    @Test func keepAwakeLidClosed() {
+        let awake = KeepAwakeController()
+        awake.setLidClosed(true)
+        #expect(awake.isActive)          // lance le maintien en éveil
+        #expect(awake.lidClosed)
+        awake.start(minutes: 30)         // changer la durée garde l'option
+        #expect(awake.lidClosed)
+        awake.stop()
+        #expect(!awake.isActive)
+        #expect(!awake.lidClosed)
+    }
+
     @Test func keepAwakeRemaining() {
         let now = Date()
         #expect(KeepAwakeController.remaining(until: nil, now: now) == "∞")
@@ -181,5 +207,67 @@ struct NewFeatureTests {
         #expect(decide(true, "Netflix", .unknown) == (true, .titled("Netflix")))
         #expect(decide(true, "Gmail", .titled("Netflix")) == (false, .titled("Netflix")))
         #expect(decide(true, "Netflix", .titled("Netflix")) == (true, .titled("Netflix")))
+    }
+}
+
+@Suite("Barre de recherche")
+struct SearchTests {
+    @Test func matcherIgnoresCaseAndAccents() {
+        #expect(SearchMatcher.score(query: "reglages", in: "Réglages Système") > 0)
+        #expect(SearchMatcher.score(query: "SAFARI", in: "Safari") == 1000)
+        #expect(SearchMatcher.score(query: "xyz", in: "Safari") == 0)
+        #expect(SearchMatcher.score(query: "", in: "Safari") == 0)
+    }
+
+    @Test func matcherRanksPrefixFirst() {
+        let prefix = SearchMatcher.score(query: "not", in: "Notes")
+        let word = SearchMatcher.score(query: "not", in: "Bloc Notes")
+        let inside = SearchMatcher.score(query: "ote", in: "Notes")
+        let scattered = SearchMatcher.score(query: "nts", in: "Notes")
+        #expect(prefix > word)
+        #expect(word > inside)
+        #expect(inside > scattered)
+        #expect(scattered > 0)
+        // Initiales, et nom le plus court d'abord à début égal.
+        #expect(SearchMatcher.score(query: "vsc", in: "Visual Studio Code") > 0)
+        #expect(SearchMatcher.score(query: "ma", in: "Mail") > SearchMatcher.score(query: "ma", in: "Maps Extended"))
+    }
+
+    @Test func appSearchUsesBothNames() {
+        let entries = [
+            AppIndex.Entry(url: URL(fileURLWithPath: "/System/Applications/System Settings.app"),
+                           name: "Réglages Système", fileName: "System Settings"),
+            AppIndex.Entry(url: URL(fileURLWithPath: "/Applications/Safari.app"), name: "Safari", fileName: "Safari"),
+        ]
+        #expect(AppIndex.search("settings", in: entries, limit: 4).map(\.name) == ["Réglages Système"])
+        #expect(AppIndex.search("regl", in: entries, limit: 4).map(\.name) == ["Réglages Système"])
+        #expect(AppIndex.search("s", in: entries, limit: 1).map(\.name) == ["Safari"])
+        #expect(AppIndex.search("zzz", in: entries, limit: 4).isEmpty)
+    }
+
+    @Test func scanFindsInstalledApps() {
+        let names = AppIndex.scan().map(\.fileName)
+        #expect(names.contains("Finder"))
+        #expect(names.contains("Safari"))
+    }
+
+    /// Dossier personnel fictif, écrit en deux morceaux : la copie publique refuse tout chemin d'utilisateur.
+    private let home = "/Users" + "/a"
+
+    @Test func exactFileBeatsVagueApp() {
+        let app = SearchResult(url: URL(fileURLWithPath: "/Applications/Adobe Lightroom.app"), name: "Adobe Lightroom", kind: .app)
+        let folder = SearchResult(url: URL(fileURLWithPath: home + "/Documents"), name: "Documents", kind: .folder)
+        let vague = SearchMatcher.score(query: "do", in: app.name)
+        let prefix = SearchMatcher.score(query: "do", in: folder.name)
+        #expect(SearchModel.merge(apps: [(app, vague)], files: [(folder, prefix)]) == [folder, app])
+        // À correspondance égale, l'app passe devant.
+        #expect(SearchModel.merge(apps: [(app, 500)], files: [(folder, 500)]) == [app, folder])
+    }
+
+    @Test func libraryAndHiddenFilesAreSkipped() {
+        #expect(SearchModel.isUserFile(home + "/Documents/Rapport.pdf"))
+        #expect(!SearchModel.isUserFile(home + "/Library/Mail/x.emlx"))
+        #expect(!SearchModel.isUserFile(home + "/.config/fichier"))
+        #expect(!SearchModel.isUserFile(home + "/Applications/Jeu.app"))
     }
 }

@@ -22,6 +22,8 @@ final class DownloadMonitor: NSObject, ObservableObject {
     private static let suffixes = [".download", ".crdownload", ".part"]
     private var timer: Timer?
     private var started: [String: Date] = [:]
+    private var growth: [String: (bytes: Int64, at: Date)] = [:]
+    private var pendingDone: (name: String, url: URL, at: Date)?
     private var lastSample: (bytes: Int64, at: Date)?
     private let folder = FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask).first
 
@@ -38,6 +40,9 @@ final class DownloadMonitor: NSObject, ObservableObject {
         timer?.invalidate()
         timer = nil
         if !active.isEmpty { active = [] }
+        growth = [:]
+        started = [:]
+        pendingDone = nil
     }
 
     /// Nom final d'un fichier temporaire (« photo.jpg.crdownload » → « photo.jpg »), ou nil si ce n'en est pas un.
@@ -50,31 +55,55 @@ final class DownloadMonitor: NSObject, ObservableObject {
         return base
     }
 
+    /// Délai sans un octet de plus après lequel un fichier temporaire n'est plus compté comme en cours.
+    static let stallDelay: TimeInterval = 30
+
+    static func isStalled(lastGrowth: Date, now: Date) -> Bool {
+        now.timeIntervalSince(lastGrowth) > stallDelay
+    }
+
     @objc private func poll() {
         guard let folder,
               let names = try? FileManager.default.contentsOfDirectory(atPath: folder.path) else { return }
         let now = Date()
         var items: [DownloadItem] = []
+        var present: Set<String> = []
         for name in names {
             guard let final = Self.finalName(forTemporary: name) else { continue }
             let url = folder.appendingPathComponent(name)
-            let start = started[url.path] ?? now
-            started[url.path] = start
-            items.append(DownloadItem(id: url.path, name: final, bytes: Self.size(of: url), startedAt: start))
+            let path = url.path
+            present.insert(path)
+            let bytes = Self.size(of: url)
+            // Dernière fois que le fichier a grossi ; à la première rencontre, sa date de modification.
+            if let seen = growth[path] {
+                if seen.bytes != bytes { growth[path] = (bytes, now) }
+            } else {
+                let modified = (try? url.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate
+                growth[path] = (bytes, min(modified ?? now, now))
+            }
+            // Fichier temporaire qui ne bouge plus (annulé, en pause, laissé par un navigateur) :
+            // ce n'est pas un téléchargement en cours, sinon l'icône tournerait sans fin.
+            if Self.isStalled(lastGrowth: growth[path]?.at ?? now, now: now) {
+                started[path] = nil
+                continue
+            }
+            let start = started[path] ?? now
+            started[path] = start
+            items.append(DownloadItem(id: path, name: final, bytes: bytes, startedAt: start))
         }
         items.sort { $0.startedAt < $1.startedAt }
+        growth = growth.filter { present.contains($0.key) }
+        started = started.filter { present.contains($0.key) }
 
         // Fichiers temporaires disparus : si le fichier final existe, le téléchargement est terminé.
-        let gone = Set(active.map(\.id)).subtracting(items.map(\.id))
-        for path in gone {
-            started[path] = nil
-            if let item = active.first(where: { $0.id == path }) {
-                let finalURL = folder.appendingPathComponent(item.name)
-                if FileManager.default.fileExists(atPath: finalURL.path) {
-                    finished = (item.name, finalURL, now)
-                }
-            }
+        var done: (name: String, url: URL, at: Date)?
+        for item in active where !present.contains(item.id) {
+            let finalURL = folder.appendingPathComponent(item.name)
+            if FileManager.default.fileExists(atPath: finalURL.path) { done = (item.name, finalURL, now) }
         }
+        // Plusieurs fichiers à la suite : une seule alerte « terminé », quand le dernier arrive.
+        // Sinon la pilule alterne entre la coche et l'icône de téléchargement à chaque fichier.
+        if let done { pendingDone = done }
 
         if let main = items.first {
             if let last = lastSample, now.timeIntervalSince(last.at) > 0.2, main.bytes >= last.bytes {
@@ -87,6 +116,10 @@ final class DownloadMonitor: NSObject, ObservableObject {
             if bytesPerSecond != 0 { bytesPerSecond = 0 }
         }
         if items != active { active = items }
+        if items.isEmpty, let done = pendingDone {
+            pendingDone = nil
+            finished = done
+        }
     }
 
     /// Taille d'un fichier, ou de tout le contenu d'un paquet « .download » de Safari.

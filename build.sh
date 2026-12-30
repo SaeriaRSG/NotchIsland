@@ -23,12 +23,16 @@ echo "▸ Compilation (release)…"
 CLANG_ARCHS=""
 if [[ $UNIVERSAL -eq 1 ]]; then
   # Une compilation par architecture, puis lipo les réunit (marche sans Xcode complet).
-  swift build -c release --triple arm64-apple-macosx13.0
-  swift build -c release --triple x86_64-apple-macosx13.0
   mkdir -p .build/universal
+  # Chaque binaire est mis de côté aussitôt compilé : selon la version de SwiftPM, les deux
+  # architectures sortent dans le même dossier et la seconde écraserait la première.
+  for arch in arm64 x86_64; do
+    swift build -c release --triple "$arch-apple-macosx13.0"
+    cp "$(swift build -c release --triple "$arch-apple-macosx13.0" --show-bin-path)/NotchIsland" \
+       ".build/universal/NotchIsland-$arch"
+  done
   lipo -create -output .build/universal/NotchIsland \
-    "$(swift build -c release --triple arm64-apple-macosx13.0 --show-bin-path)/NotchIsland" \
-    "$(swift build -c release --triple x86_64-apple-macosx13.0 --show-bin-path)/NotchIsland"
+    .build/universal/NotchIsland-arm64 .build/universal/NotchIsland-x86_64
   BIN=".build/universal/NotchIsland"
   CLANG_ARCHS="-arch arm64 -arch x86_64"
 else
